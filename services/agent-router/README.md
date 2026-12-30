@@ -8,9 +8,9 @@ Internal model-routing service for the Tomato agent platform. It exposes an Open
 - Fallback: `anthropic.claude-3-5-haiku-20241022-v1:0`
 - Bedrock region: `us-west-2`
 
-Model IDs are constants in the service, not request-controlled values. The router uses the AWS SDK default credential chain and the dedicated `tomato-agent-router` ServiceAccount's EKS Pod Identity association. Do not add static AWS credentials or mount Kubernetes API tokens.
+Model IDs and region are constants in the service, not request-controlled values. The router uses the AWS SDK default credential chain and the dedicated `tomato-agent-router` ServiceAccount's EKS Pod Identity association. Do not add static AWS credentials or mount Kubernetes API tokens.
 
-The router retries with the fallback model only for transient primary-model errors (throttling, service unavailable, internal server, model timeout/not-ready). Access denied, validation errors and other non-transient failures are not masked by fallback.
+The router retries with the fallback model only for transient primary-model errors (throttling, service unavailable, internal server, model timeout/not-ready). Access denied, validation errors and other non-transient failures are not masked by fallback. The AWS SDK also applies a bounded standard retry policy.
 
 ## API
 
@@ -32,7 +32,7 @@ Request:
 }
 ```
 
-Response follows the OpenAI chat-completion shape. The returned `model` remains the stable alias `tomato-troubleshooter`; the actual Bedrock model is logged as a non-sensitive routing field.
+Response follows the OpenAI chat-completion shape. The returned `model` remains the stable alias `tomato-troubleshooter`; logs record whether primary or fallback routing was used, never the prompt text.
 
 Only text messages with `system`, `user`, and `assistant` roles are accepted. Tool calls, image input, streaming and caller-selected model IDs are deliberately unsupported in this first slice.
 
@@ -67,7 +67,7 @@ python -m unittest discover -s tests -v
 
 ```bash
 docker build -t tomato-agent-router:dev services/agent-router
-docker run --rm -p 8080:8080 -e BEDROCK_REGION=us-west-2 tomato-agent-router:dev
+docker run --rm -p 8080:8080 tomato-agent-router:dev
 ```
 
 The image must be built by the approved in-VPC self-hosted build path and deployed by digest from `tomato-argocd`. This source PR does not create a workload with a placeholder image.
