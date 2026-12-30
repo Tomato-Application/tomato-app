@@ -1,4 +1,4 @@
-FROM nginx/nginx-unprivileged:1.30.6-alpine
+FROM nginx/nginx-unprivileged:1.30.6-alpine@sha256:ea4fd7ab5a8dc6348c18240bd3546f355f8373cd8f112580f7d8bd8ff5a74772
 
 COPY --chown=nginx:nginx index.html /usr/share/nginx/html/index.html
 COPY --chown=nginx:nginx styles.css /usr/share/nginx/html/styles.css
