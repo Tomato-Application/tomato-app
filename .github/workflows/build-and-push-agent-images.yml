@@ -1,0 +1,84 @@
+name: Build and push Agent images to ECR
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "services/agent-router/**"
+      - "services/agent-ui/**"
+      - ".github/workflows/build-and-push-agent-images.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: tomato-dev-agent-images
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    name: Build and push Agent images
+    runs-on: tomato-dev-app-build
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Configure AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN_APP_BUILD_ECR }}
+          aws-region: us-east-1
+          role-session-name: tomato-app-build-${{ github.run_id }}
+
+      - name: Verify AWS identity and ECR repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${{ vars.AWS_ROLE_ARN_APP_BUILD_ECR }}"
+          aws sts get-caller-identity
+          aws ecr describe-repositories \
+            --repository-names tomato/agent-router tomato/agent-ui \
+            --region us-east-1
+
+      - name: Log in to Amazon ECR
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws ecr get-login-password --region us-east-1 |
+            docker login --username AWS --password-stdin "${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com"
+
+      - name: Build and push Agent Router
+        shell: bash
+        env:
+          REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/tomato/agent-router:$IMAGE_TAG"
+          docker build --pull --tag "$image" services/agent-router
+          docker push "$image"
+
+      - name: Build and push Agent UI
+        shell: bash
+        env:
+          REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/tomato/agent-ui:$IMAGE_TAG"
+          docker build --pull --tag "$image" services/agent-ui
+          docker push "$image"
+
+      - name: Report immutable image references
+        shell: bash
+        env:
+          REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          echo "Agent Router: $REGISTRY/tomato/agent-router:$IMAGE_TAG"
+          echo "Agent UI:     $REGISTRY/tomato/agent-ui:$IMAGE_TAG"
