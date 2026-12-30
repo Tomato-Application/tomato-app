@@ -12,6 +12,12 @@ Model IDs and region are constants in the service, not request-controlled values
 
 The router retries with the fallback model only for transient primary-model errors (throttling, service unavailable, internal server, model timeout/not-ready). Access denied, validation errors and other non-transient failures are not masked by fallback. The AWS SDK also applies a bounded standard retry policy.
 
+## Langfuse tracing
+
+When `LANGFUSE_PROJECT_ID` and `LANGFUSE_SECRET_KEY` are set, the router exports OpenTelemetry traces to Langfuse using the OTLP/HTTP endpoint. `LANGFUSE_OTEL_ENDPOINT` is optional and defaults to `http://langfuse-web.langfuse.svc.cluster.local:3000/api/public/otel/v1/traces`. The exporter uses Langfuse ingestion version 4 headers. `DEPLOYMENT_ENVIRONMENT` defaults to `dev` and is attached as a resource attribute.
+
+Spans cover the router chat request and Bedrock inference. They contain request correlation IDs, selected model IDs/route, token counts, HTTP status, and error type. Prompt text, model output, authorization headers, credentials, and Kubernetes resource contents are never attached to spans. If Langfuse credentials are absent, tracing is disabled and the router continues to serve requests; deployment should provide both values from the existing AWS Secrets Manager secret through External Secrets Operator.
+
 ## API
 
 - `GET /healthz`: process health.
