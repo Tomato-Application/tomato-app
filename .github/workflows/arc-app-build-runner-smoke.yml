@@ -1,0 +1,28 @@
+name: ARC app-build runner smoke test
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verify-runner:
+    name: Verify private app-build runner
+    runs-on: tomato-dev-app-build
+    timeout-minutes: 5
+    steps:
+      - name: Report runner identity and environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ARC app-build runner smoke test"
+          echo "Runner name: ${RUNNER_NAME}"
+          echo "Runner OS: ${RUNNER_OS}"
+          echo "Runner architecture: ${RUNNER_ARCH}"
+          echo "Hostname: $(hostname)"
+          echo "Kernel: $(uname -sr)"
+          echo "Process identity: $(id)"
+          if [ -r /etc/os-release ]; then
+            . /etc/os-release
+            echo "Container OS: ${PRETTY_NAME:-unknown}"
+          fi
