@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Tomato | Cluster Assistant</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">T</span><span>tomato<span class="brand-muted"> / platform</span></span></div>
+      <div class="sidebar-label">WORKSPACE</div>
+      <button class="nav-item active" type="button"><span class="nav-icon">⌘</span> Cluster assistant</button>
+      <div class="sidebar-bottom">
+        <div class="status-dot"></div>
+        <div><strong>Dev environment</strong><small>Agent backend connection pending</small></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><div class="eyebrow">TOMATO INFRASTRUCTURE</div><h1>Cluster assistant</h1></div>
+        <a class="observability-link" href="https://langfuse.yuvaraj.lol" rel="noreferrer">Open Langfuse <span>↗</span></a>
+      </header>
+
+      <section class="content">
+        <div class="intro">
+          <div class="intro-icon">✳</div>
+          <p class="eyebrow">TROUBLESHOOTING WORKSPACE</p>
+          <h2>What is happening in your cluster?</h2>
+          <p class="intro-copy">Ask about workload health, events, nodes, deployments, services, and pod logs. The assistant will use read-only diagnostic tools.</p>
+        </div>
+
+        <div class="capabilities">
+          <div><span>01</span><strong>Inspect workloads</strong><small>Pods, deployments, and services</small></div>
+          <div><span>02</span><strong>Investigate events</strong><small>Scheduling and runtime issues</small></div>
+          <div><span>03</span><strong>Review logs</strong><small>Read-only pod log diagnostics</small></div>
+        </div>
+
+        <div class="conversation" aria-live="polite" id="conversation">
+          <div class="assistant-message">
+            <div class="message-avatar">T</div>
+            <div><strong>Tomato assistant</strong><p>The console is ready. Connect the Agent Gateway to enable cluster diagnostics. No cluster access is performed by this UI.</p></div>
+          </div>
+        </div>
+
+        <form id="chat-form" class="composer">
+          <label class="sr-only" for="prompt">Ask the cluster assistant</label>
+          <textarea id="prompt" rows="2" maxlength="4000" placeholder="Ask about your Kubernetes cluster…" required></textarea>
+          <div class="composer-footer"><span>Read-only diagnostics · Do not submit secrets or credentials</span><button id="send" type="submit">Send <span>↗</span></button></div>
+        </form>
+        <p id="notice" class="notice" role="status">Agent Gateway is not connected yet. Chat requests will be enabled after its deployment.</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
