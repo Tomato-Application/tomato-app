@@ -9,8 +9,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
+BEDROCK_REGION = "us-west-2"
 PRIMARY_MODEL_ID = "openai.gpt-oss-120b-1:0"
 FALLBACK_MODEL_ID = "anthropic.claude-3-5-haiku-20241022-v1:0"
 MODEL_ALIAS = "tomato-troubleshooter"
@@ -152,24 +154,28 @@ class BedrockRouter:
         max_tokens: int,
         request_id: str,
     ) -> dict[str, Any]:
+        selected_model = "primary"
         try:
             response = self._invoke(PRIMARY_MODEL_ID, system, messages, max_tokens)
         except ClientError as error:
             code = error.response.get("Error", {}).get("Code", "Unknown")
             if code not in TRANSIENT_ERROR_CODES:
-                log_event("bedrock_request_failed", request_id=request_id, model="primary", error_code=code)
+                log_event("bedrock_request_failed", request_id=request_id, model=selected_model, error_code=code)
                 raise
-            log_event("bedrock_fallback", request_id=request_id, reason=code, model="fallback")
+            selected_model = "fallback"
+            log_event("bedrock_fallback", request_id=request_id, reason=code, model=selected_model)
             response = self._invoke(FALLBACK_MODEL_ID, system, messages, max_tokens)
 
         stop_reason = response.get("stopReason", "end_turn")
         finish_reason = "length" if stop_reason == "max_tokens" else "stop"
-        return openai_response(
+        result = openai_response(
             request_id=request_id,
             content=extract_text(response),
             usage=response.get("usage", {}),
             finish_reason=finish_reason,
         )
+        log_event("bedrock_inference_succeeded", request_id=request_id, model=selected_model)
+        return result
 
 
 class RouterHandler(BaseHTTPRequestHandler):
@@ -194,8 +200,7 @@ class RouterHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"status": "ok"})
             return
         if self.path == "/readyz":
-            region = os.getenv("BEDROCK_REGION", "us-west-2")
-            self._send_json(200, {"status": "ready", "region": region})
+            self._send_json(200, {"status": "ready", "region": BEDROCK_REGION})
             return
         self._send_json(404, {"error": {"message": "Not found", "type": "not_found"}})
 
@@ -224,7 +229,6 @@ class RouterHandler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length))
             system, messages, max_tokens = parse_chat_request(payload)
             result = self.router.complete(system, messages, max_tokens, request_id)
-            log_event("bedrock_request_succeeded", request_id=request_id)
             self._send_json(200, result)
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as error:
             self._send_json(400, {"error": {"message": str(error), "type": "invalid_request_error"}})
@@ -243,11 +247,14 @@ class RouterHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    region = os.getenv("BEDROCK_REGION", "us-west-2")
-    client = boto3.client("bedrock-runtime", region_name=region)
+    client = boto3.client(
+        "bedrock-runtime",
+        region_name=BEDROCK_REGION,
+        config=Config(retries={"total_max_attempts": 3, "mode": "standard"}),
+    )
     server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8080"))), RouterHandler)
     server.router = BedrockRouter(client)  # type: ignore[attr-defined]
-    log_event("router_started", region=region, primary_model=PRIMARY_MODEL_ID, fallback_model=FALLBACK_MODEL_ID)
+    log_event("router_started", region=BEDROCK_REGION, primary_model=PRIMARY_MODEL_ID, fallback_model=FALLBACK_MODEL_ID)
     server.serve_forever()
 
 
