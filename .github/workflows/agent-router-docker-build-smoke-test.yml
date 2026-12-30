@@ -1,0 +1,44 @@
+name: Agent Router Docker build smoke test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-build:
+    name: Build Agent Router image with Docker Engine
+    runs-on: tomato-dev-app-build
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Verify Docker Engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker version
+          docker info --format 'Docker daemon: {{.ServerVersion}}'
+
+      - name: Build Agent Router image locally
+        shell: bash
+        env:
+          IMAGE_TAG: tomato-agent-router:smoke-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          trap 'docker image rm -f "$IMAGE_TAG" >/dev/null 2>&1 || true' EXIT
+
+          docker build --pull --tag "$IMAGE_TAG" services/agent-router
+
+          echo "--- Built image ---"
+          docker image inspect "$IMAGE_TAG"             --format 'Image={{.Id}} User={{.Config.User}} ExposedPorts={{json .Config.ExposedPorts}}'
+
+          echo "--- Configured health check ---"
+          docker image inspect "$IMAGE_TAG"             --format '{{json .Config.Healthcheck}}'
+
+          test "$(docker image inspect "$IMAGE_TAG" --format '{{.Config.User}}')" = "10001:10001"
+          docker image inspect "$IMAGE_TAG" --format '{{json .Config.Healthcheck}}' | grep -q 'healthz'
+
+          echo "Agent Router Docker build smoke test passed."
