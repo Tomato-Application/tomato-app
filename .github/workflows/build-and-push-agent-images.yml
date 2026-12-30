@@ -35,11 +35,14 @@ jobs:
           role-session-name: tomato-app-build-${{ github.run_id }}
 
       - name: Verify AWS identity and ECR repositories
+        id: identity
         shell: bash
         run: |
           set -euo pipefail
           test -n "${{ vars.AWS_ROLE_ARN_APP_BUILD_ECR }}"
-          aws sts get-caller-identity
+          ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+          echo "AWS_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
+          echo "registry=$ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com" >> "$GITHUB_OUTPUT"
           aws ecr describe-repositories \
             --repository-names tomato/agent-router tomato/agent-ui \
             --region us-east-1
@@ -49,12 +52,12 @@ jobs:
         run: |
           set -euo pipefail
           aws ecr get-login-password --region us-east-1 |
-            docker login --username AWS --password-stdin "${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com"
+            docker login --username AWS --password-stdin "$AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com"
 
       - name: Build and push Agent Router
         shell: bash
         env:
-          REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+          REGISTRY: ${{ steps.identity.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
