@@ -11,6 +11,12 @@ from typing import Any
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from opentelemetry import trace
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.trace import Status, StatusCode
 
 BEDROCK_REGION = "us-west-2"
 PRIMARY_MODEL_ID = "openai.gpt-oss-120b-1:0"
@@ -32,6 +38,31 @@ logging.basicConfig(
     format="%(message)s",
 )
 logger = logging.getLogger("tomato.agent_router")
+tracer = trace.get_tracer("tomato.agent_router")
+
+
+def configure_telemetry() -> None:
+    """Enable metadata-only OTLP tracing when Langfuse credentials are configured."""
+    global tracer
+    project_id = os.getenv("LANGFUSE_PROJECT_ID")
+    secret_key = os.getenv("LANGFUSE_SECRET_KEY")
+    if not project_id or not secret_key:
+        logger.warning("Langfuse tracing disabled: required credentials are not configured")
+        return
+    endpoint = os.getenv("LANGFUSE_OTEL_ENDPOINT", "http://langfuse-web.langfuse.svc.cluster.local:3000/api/public/otel/v1/traces")
+    exporter = OTLPSpanExporter(endpoint=endpoint, headers={
+        "Authorization": f"Bearer {secret_key}",
+        "langfuse-project-id": project_id,
+        "x-langfuse-ingestion-version": "4",
+    }, timeout=5)
+    provider = TracerProvider(resource=Resource.create({
+        "service.name": "tomato-agent-router",
+        "deployment.environment.name": os.getenv("DEPLOYMENT_ENVIRONMENT", "dev"),
+    }))
+    provider.add_span_processor(BatchSpanProcessor(exporter))
+    trace.set_tracer_provider(provider)
+    tracer = trace.get_tracer("tomato.agent_router")
+    log_event("langfuse_tracing_enabled", endpoint=endpoint, service="tomato-agent-router")
 
 
 def log_event(event: str, **fields: Any) -> None:
@@ -155,27 +186,47 @@ class BedrockRouter:
         request_id: str,
     ) -> dict[str, Any]:
         selected_model = "primary"
-        try:
-            response = self._invoke(PRIMARY_MODEL_ID, system, messages, max_tokens)
-        except ClientError as error:
-            code = error.response.get("Error", {}).get("Code", "Unknown")
-            if code not in TRANSIENT_ERROR_CODES:
-                log_event("bedrock_request_failed", request_id=request_id, model=selected_model, error_code=code)
+        with tracer.start_as_current_span("bedrock.chat.completion") as span:
+            span.set_attribute("tomato.request.id", request_id)
+            span.set_attribute("gen_ai.system", "aws.bedrock")
+            span.set_attribute("gen_ai.request.model", PRIMARY_MODEL_ID)
+            span.set_attribute("gen_ai.request.max_tokens", max_tokens)
+            try:
+                try:
+                    response = self._invoke(PRIMARY_MODEL_ID, system, messages, max_tokens)
+                except ClientError as error:
+                    code = error.response.get("Error", {}).get("Code", "Unknown")
+                    if code not in TRANSIENT_ERROR_CODES:
+                        span.set_attribute("error.type", code)
+                        span.set_status(Status(StatusCode.ERROR))
+                        log_event("bedrock_request_failed", request_id=request_id, model=selected_model, error_code=code)
+                        raise
+                    selected_model = "fallback"
+                    span.set_attribute("tomato.model.route", "fallback")
+                    span.set_attribute("gen_ai.request.model", FALLBACK_MODEL_ID)
+                    log_event("bedrock_fallback", request_id=request_id, reason=code, model=selected_model)
+                    response = self._invoke(FALLBACK_MODEL_ID, system, messages, max_tokens)
+                stop_reason = response.get("stopReason", "end_turn")
+                finish_reason = "length" if stop_reason == "max_tokens" else "stop"
+                usage = response.get("usage", {})
+                result = openai_response(
+                    request_id=request_id,
+                    content=extract_text(response),
+                    usage=usage,
+                    finish_reason=finish_reason,
+                )
+                actual_model = FALLBACK_MODEL_ID if selected_model == "fallback" else PRIMARY_MODEL_ID
+                span.set_attribute("gen_ai.response.model", actual_model)
+                span.set_attribute("tomato.model.route", selected_model)
+                span.set_attribute("gen_ai.usage.input_tokens", int(usage.get("inputTokens", 0)))
+                span.set_attribute("gen_ai.usage.output_tokens", int(usage.get("outputTokens", 0)))
+                log_event("bedrock_inference_succeeded", request_id=request_id, model=selected_model)
+                return result
+            except Exception as error:
+                if span.status.status_code is not StatusCode.ERROR:
+                    span.set_attribute("error.type", type(error).__name__)
+                    span.set_status(Status(StatusCode.ERROR))
                 raise
-            selected_model = "fallback"
-            log_event("bedrock_fallback", request_id=request_id, reason=code, model=selected_model)
-            response = self._invoke(FALLBACK_MODEL_ID, system, messages, max_tokens)
-
-        stop_reason = response.get("stopReason", "end_turn")
-        finish_reason = "length" if stop_reason == "max_tokens" else "stop"
-        result = openai_response(
-            request_id=request_id,
-            content=extract_text(response),
-            usage=response.get("usage", {}),
-            finish_reason=finish_reason,
-        )
-        log_event("bedrock_inference_succeeded", request_id=request_id, model=selected_model)
-        return result
 
 
 class RouterHandler(BaseHTTPRequestHandler):
@@ -228,7 +279,12 @@ class RouterHandler(BaseHTTPRequestHandler):
         try:
             payload = json.loads(self.rfile.read(length))
             system, messages, max_tokens = parse_chat_request(payload)
-            result = self.router.complete(system, messages, max_tokens, request_id)
+            with tracer.start_as_current_span("tomato.agent_router.request") as span:
+                span.set_attribute("tomato.request.id", request_id)
+                span.set_attribute("http.request.method", "POST")
+                span.set_attribute("http.route", "/v1/chat/completions")
+                result = self.router.complete(system, messages, max_tokens, request_id)
+                span.set_attribute("http.response.status_code", 200)
             self._send_json(200, result)
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as error:
             self._send_json(400, {"error": {"message": str(error), "type": "invalid_request_error"}})
@@ -252,6 +308,7 @@ def main() -> None:
         region_name=BEDROCK_REGION,
         config=Config(retries={"total_max_attempts": 3, "mode": "standard"}),
     )
+    configure_telemetry()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8080"))), RouterHandler)
     server.router = BedrockRouter(client)  # type: ignore[attr-defined]
     log_event("router_started", region=BEDROCK_REGION, primary_model=PRIMARY_MODEL_ID, fallback_model=FALLBACK_MODEL_ID)
