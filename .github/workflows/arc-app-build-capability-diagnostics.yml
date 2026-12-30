@@ -1,0 +1,67 @@
+name: ARC app-build runner capability diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  inspect-runner:
+    name: Inspect build tooling without modifying runner
+    runs-on: tomato-dev-app-build
+    timeout-minutes: 5
+    steps:
+      - name: Inspect available build tools and privileges
+        shell: bash
+        run: |
+          set -u
+          echo "ARC app-build runner capability diagnostics"
+          echo "Runner: ${RUNNER_NAME}"
+          echo "OS / architecture: ${RUNNER_OS} / ${RUNNER_ARCH}"
+          echo "Identity: $(id)"
+          echo
+
+          for tool in docker buildctl buildah podman; do
+            if command -v "$tool" >/dev/null 2>&1; then
+              echo "$tool: present ($(command -v "$tool"))"
+            else
+              echo "$tool: absent"
+            fi
+          done
+          echo
+
+          if command -v docker >/dev/null 2>&1; then
+            echo "--- docker version (client/daemon connectivity) ---"
+            docker version 2>&1 || true
+          fi
+
+          echo
+          echo "--- Docker socket ---"
+          if [ -e /var/run/docker.sock ]; then
+            ls -l /var/run/docker.sock
+            if [ -r /var/run/docker.sock ] && [ -w /var/run/docker.sock ]; then
+              echo "Docker socket: readable and writable by runner"
+            else
+              echo "Docker socket: not both readable and writable by runner"
+            fi
+          else
+            echo "Docker socket: absent"
+          fi
+
+          echo
+          echo "--- Passwordless sudo check (non-mutating) ---"
+          if command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+            echo "Passwordless sudo: available"
+          else
+            echo "Passwordless sudo: unavailable"
+          fi
+
+          echo
+          echo "--- Container runtime sockets ---"
+          for socket in /run/containerd/containerd.sock /run/podman/podman.sock; do
+            if [ -S "$socket" ]; then
+              ls -l "$socket"
+            else
+              echo "$socket: absent"
+            fi
+          done
