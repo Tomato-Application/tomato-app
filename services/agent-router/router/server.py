@@ -36,7 +36,7 @@ def log_event(event: str, **fields: Any) -> None:
     logger.info(json.dumps({"event": event, **fields}, separators=(",", ":")))
 
 
-def parse_chat_request(payload: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]], int]:
+def parse_chat_request(payload: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
     if not isinstance(payload, dict):
         raise ValueError("Request body must be a JSON object.")
 
@@ -51,7 +51,7 @@ def parse_chat_request(payload: Any) -> tuple[list[dict[str, Any]], list[dict[st
         raise ValueError("messages must be a non-empty array.")
 
     system: list[dict[str, Any]] = []
-    messages: list[dict[str, str]] = []
+    messages: list[dict[str, Any]] = []
     has_user_message = False
 
     for item in raw_messages:
@@ -85,7 +85,11 @@ def parse_chat_request(payload: Any) -> tuple[list[dict[str, Any]], list[dict[st
 def extract_text(response: dict[str, Any]) -> str:
     message = response.get("output", {}).get("message", {})
     content = message.get("content", [])
-    text_parts = [part["text"] for part in content if isinstance(part, dict) and isinstance(part.get("text"), str)]
+    text_parts = [
+        part["text"]
+        for part in content
+        if isinstance(part, dict) and isinstance(part.get("text"), str)
+    ]
     result = "".join(text_parts).strip()
     if not result:
         raise RuntimeError("Bedrock returned no text content.")
@@ -148,7 +152,6 @@ class BedrockRouter:
         max_tokens: int,
         request_id: str,
     ) -> dict[str, Any]:
-        selected_model = PRIMARY_MODEL_ID
         try:
             response = self._invoke(PRIMARY_MODEL_ID, system, messages, max_tokens)
         except ClientError as error:
@@ -156,7 +159,6 @@ class BedrockRouter:
             if code not in TRANSIENT_ERROR_CODES:
                 log_event("bedrock_request_failed", request_id=request_id, model="primary", error_code=code)
                 raise
-            selected_model = FALLBACK_MODEL_ID
             log_event("bedrock_fallback", request_id=request_id, reason=code, model="fallback")
             response = self._invoke(FALLBACK_MODEL_ID, system, messages, max_tokens)
 
@@ -237,7 +239,7 @@ class RouterHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format_string: str, *args: Any) -> None:
         # Do not log request bodies, headers, or user prompts.
-        log_event("http_access", path=self.path, status=args[1] if len(args) > 1 else "unknown")
+        log_event("http_access", path=self.path, status=args[0] if args else "unknown")
 
 
 def main() -> None:
