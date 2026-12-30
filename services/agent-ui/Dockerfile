@@ -1,4 +1,4 @@
-FROM nginxinc/nginx-unprivileged:1.29.4-alpine
+FROM nginx/nginx-unprivileged:1.30.6-alpine
 
 COPY --chown=nginx:nginx index.html /usr/share/nginx/html/index.html
 COPY --chown=nginx:nginx styles.css /usr/share/nginx/html/styles.css
