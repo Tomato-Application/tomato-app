@@ -8,7 +8,7 @@ on:
     paths:
       - "services/agent-router/**"
       - "services/agent-gateway/**"
-      - "services/agent-ui/**"
+      - "services/agent-ui/**"\n      - "services/troubleshooting-agent/**"\n      - "services/diagnostic-mcp/**"
       - ".github/workflows/build-and-push-agent-images.yml"
 
 permissions:
@@ -101,4 +101,4 @@ jobs:
           set -euo pipefail
           echo "Agent Router:  $REGISTRY/tomato/agent-router:$IMAGE_TAG"
           echo "Agent Gateway: $REGISTRY/tomato/agent-gateway:$IMAGE_TAG"
-          echo "Agent UI:      $REGISTRY/tomato/agent-ui:$IMAGE_TAG"
+          echo "Agent UI:      $REGISTRY/tomato/agent-ui:$IMAGE_TAG"\n          echo "Troubleshooting Agent: $REGISTRY/tomato/troubleshooting-agent:$IMAGE_TAG"\n          echo "Diagnostic MCP:        $REGISTRY/tomato/diagnostic-mcp:$IMAGE_TAG"
