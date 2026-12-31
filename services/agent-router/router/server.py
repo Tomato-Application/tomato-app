@@ -19,7 +19,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Status, StatusCode
 
 BEDROCK_REGION = "us-west-2"
-PRIMARY_MODEL_ID = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+PRIMARY_MODEL_ID = "us.amazon.nova-2-lite-v1:0"
 MODEL_ALIAS = "tomato-troubleshooter"
 RETRYABLE_ERROR_CODES = {
     "ThrottlingException",

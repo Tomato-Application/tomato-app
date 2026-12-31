@@ -4,7 +4,7 @@ Internal model-routing service for the Tomato agent platform. It exposes an Open
 
 ## Model policy
 
-- Model: US Anthropic Claude Haiku 4.5 inference profile `us.anthropic.claude-haiku-4-5-20251001-v1:0`
+- Model: US Amazon Nova 2 Lite inference profile `us.amazon.nova-2-lite-v1:0`
 - Bedrock region: `us-west-2`
 
 The inference profile ID and region are constants in the service, not request-controlled values. The router uses the AWS SDK default credential chain and the dedicated `tomato-agent-router` ServiceAccount's EKS Pod Identity association. Do not add static AWS credentials or mount Kubernetes API tokens.
@@ -47,7 +47,7 @@ Only text messages with `system`, `user`, and `assistant` roles are accepted. To
 - The caller-facing Agent Gateway must authenticate administrators and enforce request/tool policy.
 - NetworkPolicy must restrict ingress to the Agent Gateway and egress to required AWS Bedrock endpoints.
 - The router has no Kubernetes RBAC and must use `automountServiceAccountToken: false`.
-- Pod Identity is the only AWS credential source. IAM is limited to `bedrock:InvokeModel` for the approved US Claude Haiku 4.5 inference profile and its destination foundation-model ARNs in `us-east-1`, `us-east-2` and `us-west-2`.
+- Pod Identity is the only AWS credential source. IAM is limited to `bedrock:InvokeModel` for the approved US Amazon Nova 2 Lite inference profile and its destination foundation-model ARNs in `us-east-1`, `us-east-2` and `us-west-2`.
 - Request bodies and prompt text are never written to logs. Logs contain request IDs, selected model aliases and error codes only.
 - Request bodies are limited to 64 KiB and max output tokens are capped at 4096.
 
@@ -60,7 +60,7 @@ pip install -r requirements.txt
 python -m router.server
 ```
 
-Health check: `http://localhost:8080/healthz`. Model calls require AWS credentials with `bedrock:InvokeModel` permission on the US Claude Haiku 4.5 inference profile and its destination foundation-model ARNs in `us-east-1`, `us-east-2` and `us-west-2`.
+Health check: `http://localhost:8080/healthz`. Model calls require AWS credentials with `bedrock:InvokeModel` permission on the US Amazon Nova 2 Lite inference profile and its destination foundation-model ARNs in `us-east-1`, `us-east-2` and `us-west-2`.
 
 Run tests:
 
