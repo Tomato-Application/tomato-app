@@ -19,10 +19,9 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Status, StatusCode
 
 BEDROCK_REGION = "us-west-2"
-PRIMARY_MODEL_ID = "openai.gpt-oss-120b-1:0"
-FALLBACK_MODEL_ID = "anthropic.claude-3-5-haiku-20241022-v1:0"
+PRIMARY_MODEL_ID = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 MODEL_ALIAS = "tomato-troubleshooter"
-TRANSIENT_ERROR_CODES = {
+RETRYABLE_ERROR_CODES = {
     "ThrottlingException",
     "ServiceUnavailableException",
     "InternalServerException",
@@ -185,27 +184,13 @@ class BedrockRouter:
         max_tokens: int,
         request_id: str,
     ) -> dict[str, Any]:
-        selected_model = "primary"
         with tracer.start_as_current_span("bedrock.chat.completion") as span:
             span.set_attribute("tomato.request.id", request_id)
             span.set_attribute("gen_ai.system", "aws.bedrock")
             span.set_attribute("gen_ai.request.model", PRIMARY_MODEL_ID)
             span.set_attribute("gen_ai.request.max_tokens", max_tokens)
             try:
-                try:
-                    response = self._invoke(PRIMARY_MODEL_ID, system, messages, max_tokens)
-                except ClientError as error:
-                    code = error.response.get("Error", {}).get("Code", "Unknown")
-                    if code not in TRANSIENT_ERROR_CODES:
-                        span.set_attribute("error.type", code)
-                        span.set_status(Status(StatusCode.ERROR))
-                        log_event("bedrock_request_failed", request_id=request_id, model=selected_model, error_code=code)
-                        raise
-                    selected_model = "fallback"
-                    span.set_attribute("tomato.model.route", "fallback")
-                    span.set_attribute("gen_ai.request.model", FALLBACK_MODEL_ID)
-                    log_event("bedrock_fallback", request_id=request_id, reason=code, model=selected_model)
-                    response = self._invoke(FALLBACK_MODEL_ID, system, messages, max_tokens)
+                response = self._invoke(PRIMARY_MODEL_ID, system, messages, max_tokens)
                 stop_reason = response.get("stopReason", "end_turn")
                 finish_reason = "length" if stop_reason == "max_tokens" else "stop"
                 usage = response.get("usage", {})
@@ -215,17 +200,17 @@ class BedrockRouter:
                     usage=usage,
                     finish_reason=finish_reason,
                 )
-                actual_model = FALLBACK_MODEL_ID if selected_model == "fallback" else PRIMARY_MODEL_ID
-                span.set_attribute("gen_ai.response.model", actual_model)
-                span.set_attribute("tomato.model.route", selected_model)
+                span.set_attribute("gen_ai.response.model", PRIMARY_MODEL_ID)
+                span.set_attribute("tomato.model.route", "primary")
                 span.set_attribute("gen_ai.usage.input_tokens", int(usage.get("inputTokens", 0)))
                 span.set_attribute("gen_ai.usage.output_tokens", int(usage.get("outputTokens", 0)))
-                log_event("bedrock_inference_succeeded", request_id=request_id, model=selected_model)
+                log_event("bedrock_inference_succeeded", request_id=request_id, model="primary")
                 return result
             except Exception as error:
-                if span.status.status_code is not StatusCode.ERROR:
-                    span.set_attribute("error.type", type(error).__name__)
-                    span.set_status(Status(StatusCode.ERROR))
+                code = error.response.get("Error", {}).get("Code") if isinstance(error, ClientError) else type(error).__name__
+                span.set_attribute("error.type", code or "Unknown")
+                span.set_status(Status(StatusCode.ERROR))
+                log_event("bedrock_request_failed", request_id=request_id, model="primary", error_code=code or "Unknown")
                 raise
 
 
@@ -290,7 +275,7 @@ class RouterHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": {"message": str(error), "type": "invalid_request_error"}})
         except ClientError as error:
             code = error.response.get("Error", {}).get("Code", "Unknown")
-            status = 503 if code in TRANSIENT_ERROR_CODES else 502
+            status = 503 if code in RETRYABLE_ERROR_CODES else 502
             log_event("bedrock_request_failed", request_id=request_id, error_code=code)
             self._send_json(status, {"error": {"message": "Model request failed.", "type": "upstream_error", "request_id": request_id}})
         except Exception:
@@ -311,7 +296,7 @@ def main() -> None:
     configure_telemetry()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8080"))), RouterHandler)
     server.router = BedrockRouter(client)  # type: ignore[attr-defined]
-    log_event("router_started", region=BEDROCK_REGION, primary_model=PRIMARY_MODEL_ID, fallback_model=FALLBACK_MODEL_ID)
+    log_event("router_started", region=BEDROCK_REGION, model=PRIMARY_MODEL_ID)
     server.serve_forever()
 
 

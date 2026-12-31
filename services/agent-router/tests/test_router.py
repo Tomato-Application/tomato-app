@@ -4,7 +4,6 @@ from unittest.mock import Mock
 from botocore.exceptions import ClientError
 
 from router.server import (
-    FALLBACK_MODEL_ID,
     MODEL_ALIAS,
     PRIMARY_MODEL_ID,
     BedrockRouter,
@@ -60,19 +59,13 @@ class RouterRequestTests(unittest.TestCase):
 
 
 class BedrockRouterTests(unittest.TestCase):
-    def test_falls_back_only_for_transient_primary_error(self):
+    def test_invokes_approved_haiku_inference_profile(self):
         client = Mock()
-        client.converse.side_effect = [
-            ClientError(
-                {"Error": {"Code": "ThrottlingException", "Message": "throttled"}},
-                "Converse",
-            ),
-            {
-                "output": {"message": {"content": [{"text": "fallback answer"}]}},
-                "usage": {"inputTokens": 10, "outputTokens": 4},
-                "stopReason": "end_turn",
-            },
-        ]
+        client.converse.return_value = {
+            "output": {"message": {"content": [{"text": "model answer"}]}},
+            "usage": {"inputTokens": 10, "outputTokens": 4},
+            "stopReason": "end_turn",
+        }
         router = BedrockRouter(client)
         response = router.complete(
             [],
@@ -80,9 +73,28 @@ class BedrockRouterTests(unittest.TestCase):
             100,
             "test-request",
         )
-        self.assertEqual(client.converse.call_args_list[0].kwargs["modelId"], PRIMARY_MODEL_ID)
-        self.assertEqual(client.converse.call_args_list[1].kwargs["modelId"], FALLBACK_MODEL_ID)
-        self.assertEqual(response["choices"][0]["message"]["content"], "fallback answer")
+        self.assertEqual(
+            client.converse.call_args.kwargs["modelId"],
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        )
+        self.assertEqual(response["choices"][0]["message"]["content"], "model answer")
+        client.converse.assert_called_once()
+
+    def test_does_not_retry_or_fallback_for_throttling(self):
+        client = Mock()
+        client.converse.side_effect = ClientError(
+            {"Error": {"Code": "ThrottlingException", "Message": "throttled"}},
+            "Converse",
+        )
+        router = BedrockRouter(client)
+        with self.assertRaises(ClientError):
+            router.complete(
+                [],
+                [{"role": "user", "content": [{"text": "hello"}]}],
+                100,
+                "test-request",
+            )
+        client.converse.assert_called_once()
 
     def test_does_not_fallback_for_access_denied(self):
         client = Mock()

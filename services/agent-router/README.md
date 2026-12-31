@@ -1,16 +1,15 @@
 # Tomato Agent Router
 
-Internal model-routing service for the Tomato agent platform. It exposes an OpenAI-compatible chat-completions contract to trusted in-cluster callers and invokes only the two approved Bedrock models through the EKS Pod Identity role.
+Internal model-routing service for the Tomato agent platform. It exposes an OpenAI-compatible chat-completions contract to trusted in-cluster callers and invokes the approved Bedrock inference profile through the EKS Pod Identity role.
 
 ## Model policy
 
-- Primary: `openai.gpt-oss-120b-1:0`
-- Fallback: `anthropic.claude-3-5-haiku-20241022-v1:0`
+- Model: US Anthropic Claude Haiku 4.5 inference profile `us.anthropic.claude-haiku-4-5-20251001-v1:0`
 - Bedrock region: `us-west-2`
 
-Model IDs and region are constants in the service, not request-controlled values. The router uses the AWS SDK default credential chain and the dedicated `tomato-agent-router` ServiceAccount's EKS Pod Identity association. Do not add static AWS credentials or mount Kubernetes API tokens.
+The inference profile ID and region are constants in the service, not request-controlled values. The router uses the AWS SDK default credential chain and the dedicated `tomato-agent-router` ServiceAccount's EKS Pod Identity association. Do not add static AWS credentials or mount Kubernetes API tokens.
 
-The router retries with the fallback model only for transient primary-model errors (throttling, service unavailable, internal server, model timeout/not-ready). Access denied, validation errors and other non-transient failures are not masked by fallback. The AWS SDK also applies a bounded standard retry policy.
+The router invokes one approved model profile. It does not silently switch providers or models on throttling; transient Bedrock failures are surfaced as upstream errors so operators can distinguish capacity/quota problems from application errors. The AWS SDK applies a bounded standard retry policy.
 
 ## Langfuse tracing
 
@@ -38,7 +37,7 @@ Request:
 }
 ```
 
-Response follows the OpenAI chat-completion shape. The returned `model` remains the stable alias `tomato-troubleshooter`; logs record whether primary or fallback routing was used, never the prompt text.
+Response follows the OpenAI chat-completion shape. The returned `model` remains the stable alias `tomato-troubleshooter`; logs record the selected route, never the prompt text.
 
 Only text messages with `system`, `user`, and `assistant` roles are accepted. Tool calls, image input, streaming and caller-selected model IDs are deliberately unsupported in this first slice.
 
@@ -48,7 +47,7 @@ Only text messages with `system`, `user`, and `assistant` roles are accepted. To
 - The caller-facing Agent Gateway must authenticate administrators and enforce request/tool policy.
 - NetworkPolicy must restrict ingress to the Agent Gateway and egress to required AWS Bedrock endpoints.
 - The router has no Kubernetes RBAC and must use `automountServiceAccountToken: false`.
-- Pod Identity is the only AWS credential source. IAM is limited to `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` for the two approved model ARNs.
+- Pod Identity is the only AWS credential source. IAM is limited to `bedrock:InvokeModel` for the approved US Claude Haiku 4.5 inference profile and its destination foundation-model ARNs in `us-east-1`, `us-east-2` and `us-west-2`.
 - Request bodies and prompt text are never written to logs. Logs contain request IDs, selected model aliases and error codes only.
 - Request bodies are limited to 64 KiB and max output tokens are capped at 4096.
 
@@ -61,7 +60,7 @@ pip install -r requirements.txt
 python -m router.server
 ```
 
-Health check: `http://localhost:8080/healthz`. Model calls require AWS credentials with the approved Bedrock permissions in `us-west-2`.
+Health check: `http://localhost:8080/healthz`. Model calls require AWS credentials with `bedrock:InvokeModel` permission on the US Claude Haiku 4.5 inference profile and its destination foundation-model ARNs in `us-east-1`, `us-east-2` and `us-west-2`.
 
 Run tests:
 
@@ -80,4 +79,4 @@ The image must be built by the approved in-VPC self-hosted build path and deploy
 
 ## Operations
 
-The first deployment must run under the existing `tomato-agent-router` ServiceAccount. Verify the Pod Identity caller ARN from inside the router pod before enabling traffic. Verify both model invocation paths separately; successful STS identity validation alone does not prove Bedrock model access or quota.
+The first deployment must run under the existing `tomato-agent-router` ServiceAccount. Verify the Pod Identity caller ARN from inside the router pod before enabling traffic. Verify the configured inference profile invocation; successful STS identity validation alone does not prove Bedrock model access or quota.
