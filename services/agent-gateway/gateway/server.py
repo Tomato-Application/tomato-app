@@ -26,9 +26,9 @@ FEDERATED_GROUP = os.environ.get(
     "COGNITO_FEDERATED_GROUP",
     "us-east-1_NYqK3xkbc_TomatoIdentityCenter",
 )
-ROUTER_URL = os.environ.get(
-    "AGENT_ROUTER_URL",
-    "http://tomato-agent-router.agent.svc.cluster.local:8080/v1/chat/completions",
+AGENT_URL = os.environ.get(
+    "TROUBLESHOOTING_AGENT_URL",
+    "http://tomato-troubleshooting-agent.agent.svc.cluster.local:8080/v1/chat/completions",
 )
 JWKS_URL = f"{ISSUER.rstrip('/')}/.well-known/jwks.json"
 
@@ -81,7 +81,7 @@ def verify_admin_token(token: str) -> dict[str, Any]:
 
 def forward_to_router(body: bytes, request_id: str) -> tuple[int, bytes]:
     request = Request(
-        ROUTER_URL,
+        AGENT_URL,
         data=body,
         headers={
             "Content-Type": "application/json",
@@ -188,7 +188,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
             log_event("request_forwarded", request_id=request_id, subject=claims.get("sub"), status=status)
         except Exception:
             log_event("upstream_unavailable", request_id=request_id)
-            self.send_json(502, {"error": {"type": "upstream_error", "message": "Agent Router unavailable", "request_id": request_id}})
+            self.send_json(502, {"error": {"type": "upstream_error", "message": "Troubleshooting Agent unavailable", "request_id": request_id}})
 
     def log_message(self, format_string: str, *args: Any) -> None:
         # Never log bearer tokens, headers, bodies, or prompt text.
@@ -197,7 +197,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8080"))), GatewayHandler)
-    log_event("gateway_started", issuer=ISSUER, provider=FEDERATED_PROVIDER, upstream=ROUTER_URL)
+    log_event("gateway_started", issuer=ISSUER, provider=FEDERATED_PROVIDER, upstream=AGENT_URL)
     server.serve_forever()
 
 
