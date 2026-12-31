@@ -23,7 +23,10 @@ def mcp_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     def post(message: dict[str, Any]) -> dict[str, Any]:
         request = Request(DIAGNOSTIC_MCP_URL, data=json.dumps(message).encode(), headers={"Content-Type": "application/json", "Accept": "application/json"}, method="POST")
         with urlopen(request, timeout=12) as response:
-            payload = json.loads(response.read(256 * 1024))
+            raw = response.read(256 * 1024)
+        if not raw:
+            return {}
+        payload = json.loads(raw)
         if "error" in payload:
             raise RuntimeError("Diagnostic MCP returned an error")
         return payload.get("result", {})
@@ -85,7 +88,9 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if not 1 <= length <= MAX_BODY_BYTES: raise ValueError("invalid_body_size")
             payload = json.loads(self.rfile.read(length))
-            messages = payload.get("messages") if isinstance(payload, dict) else None
+            if not isinstance(payload, dict):
+                raise ValueError("invalid_chat_request")
+            messages = payload.get("messages")
             if payload.get("model") != "tomato-troubleshooter" or payload.get("stream", False) is not False or not isinstance(messages, list) or not messages:
                 raise ValueError("invalid_chat_request")
             last_user = next((m.get("content") for m in reversed(messages) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)), None)
