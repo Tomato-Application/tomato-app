@@ -296,7 +296,7 @@ def main() -> None:
     configure_telemetry()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("PORT", "8080"))), RouterHandler)
     server.router = BedrockRouter(client)  # type: ignore[attr-defined]
-    log_event("router_started", region=BEDROCK_REGION, primary_model=PRIMARY_MODEL_ID, fallback_model=FALLBACK_MODEL_ID)
+    log_event("router_started", region=BEDROCK_REGION, model=PRIMARY_MODEL_ID)
     server.serve_forever()
 
 
