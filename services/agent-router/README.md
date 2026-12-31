@@ -1,6 +1,6 @@
 # Tomato Agent Router
 
-Internal model-routing service for the Tomato agent platform. It exposes an OpenAI-compatible chat-completions contract to trusted in-cluster callers and invokes only the two approved Bedrock models through the EKS Pod Identity role.
+Internal model-routing service for the Tomato agent platform. It exposes an OpenAI-compatible chat-completions contract to trusted in-cluster callers and invokes the approved Bedrock inference profile through the EKS Pod Identity role.
 
 ## Model policy
 
@@ -37,7 +37,7 @@ Request:
 }
 ```
 
-Response follows the OpenAI chat-completion shape. The returned `model` remains the stable alias `tomato-troubleshooter`; logs record whether primary or fallback routing was used, never the prompt text.
+Response follows the OpenAI chat-completion shape. The returned `model` remains the stable alias `tomato-troubleshooter`; logs record the selected route, never the prompt text.
 
 Only text messages with `system`, `user`, and `assistant` roles are accepted. Tool calls, image input, streaming and caller-selected model IDs are deliberately unsupported in this first slice.
 
@@ -79,4 +79,4 @@ The image must be built by the approved in-VPC self-hosted build path and deploy
 
 ## Operations
 
-The first deployment must run under the existing `tomato-agent-router` ServiceAccount. Verify the Pod Identity caller ARN from inside the router pod before enabling traffic. Verify both model invocation paths separately; successful STS identity validation alone does not prove Bedrock model access or quota.
+The first deployment must run under the existing `tomato-agent-router` ServiceAccount. Verify the Pod Identity caller ARN from inside the router pod before enabling traffic. Verify the configured inference profile invocation; successful STS identity validation alone does not prove Bedrock model access or quota.
