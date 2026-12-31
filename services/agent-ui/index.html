@@ -16,43 +16,35 @@
       <button class="nav-item active" type="button"><span class="nav-icon">⌘</span> Cluster assistant</button>
       <div class="sidebar-bottom">
         <div class="status-dot"></div>
-        <div><strong>Dev environment</strong><small>Agent backend connection pending</small></div>
+        <div><strong>Dev environment</strong><small>IAM Identity Center protected</small></div>
       </div>
     </aside>
-
     <main class="main">
       <header class="topbar">
         <div><div class="eyebrow">TOMATO INFRASTRUCTURE</div><h1>Cluster assistant</h1></div>
-        <a class="observability-link" href="https://langfuse.yuvaraj.lol" rel="noreferrer">Open Langfuse <span>↗</span></a>
+        <div><a class="observability-link" href="https://langfuse.yuvaraj.lol" rel="noreferrer">Open Langfuse ↗</a> <button id="auth-button" type="button">Sign in with IAM Identity Center</button></div>
       </header>
-
       <section class="content">
         <div class="intro">
           <div class="intro-icon">✳</div>
           <p class="eyebrow">TROUBLESHOOTING WORKSPACE</p>
           <h2>What is happening in your cluster?</h2>
-          <p class="intro-copy">Ask about workload health, events, nodes, deployments, services, and pod logs. The assistant will use read-only diagnostic tools.</p>
+          <p class="intro-copy">Ask about workload health, events, nodes, deployments, services, and pod logs. The assistant uses read-only diagnostic tools.</p>
         </div>
-
         <div class="capabilities">
           <div><span>01</span><strong>Inspect workloads</strong><small>Pods, deployments, and services</small></div>
           <div><span>02</span><strong>Investigate events</strong><small>Scheduling and runtime issues</small></div>
           <div><span>03</span><strong>Review logs</strong><small>Read-only pod log diagnostics</small></div>
         </div>
-
         <div class="conversation" aria-live="polite" id="conversation">
-          <div class="assistant-message">
-            <div class="message-avatar">T</div>
-            <div><strong>Tomato assistant</strong><p>The console is ready. Connect the Agent Gateway to enable cluster diagnostics. No cluster access is performed by this UI.</p></div>
-          </div>
+          <div class="assistant-message"><div class="message-avatar">T</div><div><strong>Tomato assistant</strong><p>Sign in with IAM Identity Center to start an authenticated troubleshooting session. No cluster access is performed by this UI.</p></div></div>
         </div>
-
         <form id="chat-form" class="composer">
           <label class="sr-only" for="prompt">Ask the cluster assistant</label>
           <textarea id="prompt" rows="2" maxlength="4000" placeholder="Ask about your Kubernetes cluster…" required></textarea>
-          <div class="composer-footer"><span>Read-only diagnostics · Do not submit secrets or credentials</span><button id="send" type="submit">Send <span>↗</span></button></div>
+          <div class="composer-footer"><span>Read-only diagnostics · Do not submit secrets or credentials</span><button id="send" type="submit" disabled>Send ↗</button></div>
         </form>
-        <p id="notice" class="notice" role="status">Agent Gateway is not connected yet. Chat requests will be enabled after its deployment.</p>
+        <p id="notice" class="notice" role="status">Sign in with IAM Identity Center to use the Agent Gateway.</p>
       </section>
     </main>
   </div>

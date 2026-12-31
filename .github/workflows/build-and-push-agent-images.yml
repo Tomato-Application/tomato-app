@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - "services/agent-router/**"
+      - "services/agent-gateway/**"
       - "services/agent-ui/**"
       - ".github/workflows/build-and-push-agent-images.yml"
 
@@ -69,6 +70,17 @@ jobs:
           docker build --pull --tag "$image" services/agent-router
           docker push "$image"
 
+      - name: Build and push Agent Gateway
+        shell: bash
+        env:
+          REGISTRY: ${{ steps.identity.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/tomato/agent-gateway:$IMAGE_TAG"
+          docker build --pull --tag "$image" services/agent-gateway
+          docker push "$image"
+
       - name: Build and push Agent UI
         shell: bash
         env:
@@ -87,5 +99,6 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
-          echo "Agent Router: $REGISTRY/tomato/agent-router:$IMAGE_TAG"
-          echo "Agent UI:     $REGISTRY/tomato/agent-ui:$IMAGE_TAG"
+          echo "Agent Router:  $REGISTRY/tomato/agent-router:$IMAGE_TAG"
+          echo "Agent Gateway: $REGISTRY/tomato/agent-gateway:$IMAGE_TAG"
+          echo "Agent UI:      $REGISTRY/tomato/agent-ui:$IMAGE_TAG"
