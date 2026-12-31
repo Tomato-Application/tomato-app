@@ -63,7 +63,7 @@ jobs:
         shell: bash
         env:
           REGISTRY: ${{ steps.identity.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           image="$REGISTRY/tomato/agent-router:$IMAGE_TAG"
