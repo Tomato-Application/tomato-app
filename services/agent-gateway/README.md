@@ -1,6 +1,6 @@
 # Tomato Agent Gateway
 
-The authenticated, in-cluster entry point for the Agent UI. The Gateway validates Cognito ID tokens issued after IAM Identity Center SAML federation, authorizes the designated federated administrator group, validates the chat request envelope, and forwards approved requests to the internal Agent Router.
+The authenticated, in-cluster entry point for the Agent UI. The Gateway validates Cognito ID tokens issued after IAM Identity Center SAML federation, authorizes the designated federated administrator group, validates the chat request envelope, and forwards approved requests to the internal Troubleshooting Agent.
 
 ## Identity and authorization
 
@@ -17,9 +17,9 @@ Use the Cognito **ID token** as the bearer token. Access tokens are rejected bec
 
 - `GET /healthz`: process health.
 - `GET /readyz`: process readiness.
-- `POST /api/v1/chat/completions`: authenticated OpenAI-compatible non-streaming request. The Gateway forwards to `http://tomato-agent-router.agent.svc.cluster.local:8080/v1/chat/completions`.
+- `POST /api/v1/chat/completions`: authenticated OpenAI-compatible non-streaming request. The Gateway forwards to `http://tomato-troubleshooting-agent.agent.svc.cluster.local:8080/v1/chat/completions`.
 
-The Gateway accepts only the `tomato-troubleshooter` model alias, text messages with system/user/assistant roles, and non-streaming requests. The Router remains internal and has no public or Gateway API route of its own.
+The Gateway accepts only the `tomato-troubleshooter` model alias, text messages with system/user/assistant roles, and non-streaming requests. The Troubleshooting Agent, Diagnostic MCP and Router remain internal and have no public API routes of their own. The Gateway has no Kubernetes or AWS permissions.
 
 ## Runtime configuration
 
@@ -29,7 +29,7 @@ The Gateway accepts only the `tomato-troubleshooter` model alias, text messages 
 | `COGNITO_CLIENT_ID` | Public SPA client ID above |
 | `COGNITO_IDENTITY_PROVIDER` | `TomatoIdentityCenter` |
 | `COGNITO_FEDERATED_GROUP` | Cognito provider-generated group above |
-| `AGENT_ROUTER_URL` | Internal Agent Router service URL |
+| `TROUBLESHOOTING_AGENT_URL` | Internal Troubleshooting Agent service URL |
 | `PORT` | `8080` |
 
 ## Network and deployment boundary
