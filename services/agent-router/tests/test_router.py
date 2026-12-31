@@ -59,7 +59,7 @@ class RouterRequestTests(unittest.TestCase):
 
 
 class BedrockRouterTests(unittest.TestCase):
-    def test_invokes_approved_haiku_inference_profile(self):
+    def test_invokes_approved_nova_2_lite_inference_profile(self):
         client = Mock()
         client.converse.return_value = {
             "output": {"message": {"content": [{"text": "model answer"}]}},
@@ -75,7 +75,7 @@ class BedrockRouterTests(unittest.TestCase):
         )
         self.assertEqual(
             client.converse.call_args.kwargs["modelId"],
-            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+            "us.amazon.nova-2-lite-v1:0",
         )
         self.assertEqual(response["choices"][0]["message"]["content"], "model answer")
         client.converse.assert_called_once()
