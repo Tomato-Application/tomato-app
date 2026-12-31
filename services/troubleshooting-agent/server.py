@@ -1,0 +1,112 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+PORT = int(os.getenv("PORT", "8080"))
+DIAGNOSTIC_MCP_URL = os.getenv("DIAGNOSTIC_MCP_URL", "http://tomato-diagnostic-mcp.agent.svc.cluster.local:8080/mcp")
+ROUTER_URL = os.getenv("AGENT_ROUTER_URL", "http://tomato-agent-router.agent.svc.cluster.local:8080/v1/chat/completions")
+MAX_BODY_BYTES = 64 * 1024
+SYSTEM_PROMPT = (
+    "You are the Tomato infrastructure assistant. You do not have live Kubernetes access in this fallback mode. "
+    "Never invent cluster names, node counts, pod counts, events, or resource state. If a question requires live "
+    "cluster data and no diagnostic result is provided, say that the requested diagnostic is not supported yet."
+)
+
+def mcp_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    def post(message: dict[str, Any]) -> dict[str, Any]:
+        request = Request(DIAGNOSTIC_MCP_URL, data=json.dumps(message).encode(), headers={"Content-Type": "application/json", "Accept": "application/json"}, method="POST")
+        with urlopen(request, timeout=12) as response:
+            payload = json.loads(response.read(256 * 1024))
+        if "error" in payload:
+            raise RuntimeError("Diagnostic MCP returned an error")
+        return payload.get("result", {})
+    post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "tomato-troubleshooting-agent", "version": "0.1.0"}}})
+    post({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
+    result = post({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+    structured = result.get("structuredContent")
+    if not isinstance(structured, dict):
+        raise RuntimeError("Diagnostic MCP response was invalid")
+    return structured
+
+def diagnostic_intent(prompt: str) -> tuple[str, dict[str, Any]] | None:
+    normalized = prompt.lower().strip()
+    if re.search(r"\b(how many|count|number of)\b.*\bnodes?\b|\bnodes?\s+(in|across)\s+(the\s+)?cluster\b", normalized):
+        return "get_cluster_node_summary", {}
+    namespace = re.search(r"\bpods?\b.*\b(?:in|within|under)\s+(?:the\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b", normalized)
+    if not namespace:
+        namespace = re.search(r"\b(?:in|within)\s+(?:the\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b.*\bpods?\b", normalized)
+    if namespace:
+        if re.search(r"\b(list|show|which|names)\b", normalized):
+            return "list_namespace_pods", {"namespace": namespace.group(1)}
+        return "get_namespace_pod_summary", {"namespace": namespace.group(1)}
+    return None
+
+def format_diagnostic(name: str, result: dict[str, Any]) -> str:
+    if name == "get_cluster_node_summary":
+        return f"Live cluster node status: {result['total_nodes']} total, {result['ready_nodes']} Ready, {result['not_ready_nodes']} not Ready."
+    if name == "get_namespace_pod_summary":
+        phases = result.get("by_phase", {})
+        breakdown = ", ".join(f"{key}: {value}" for key, value in sorted(phases.items())) or "no pods"
+        return f"Live pod status for namespace '{result['namespace']}': {result['total_pods']} total ({breakdown})."
+    pods = result.get("pods", [])
+    lines = [f"Live pods in namespace '{result['namespace']}' ({result['total_pods']} total; showing {len(pods)}):"]
+    lines.extend(f"- {pod['name']}: {pod['phase']}, node={pod.get('node') or 'not scheduled'}" for pod in pods)
+    return "\n".join(lines)
+
+def router_fallback(payload: dict[str, Any]) -> dict[str, Any]:
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + payload["messages"]
+    body = json.dumps({"model": "tomato-troubleshooter", "messages": messages, "stream": False, "max_tokens": 1024}).encode()
+    request = Request(ROUTER_URL, data=body, headers={"Content-Type": "application/json", "Accept": "application/json"}, method="POST")
+    with urlopen(request, timeout=60) as response:
+        return json.loads(response.read(MAX_BODY_BYTES + 1))
+
+def completion(content: str) -> dict[str, Any]:
+    return {"id": f"chatcmpl-{uuid.uuid4()}", "object": "chat.completion", "model": "tomato-troubleshooter", "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}]}
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "TomatoTroubleshootingAgent"
+    sys_version = ""
+    def send_json(self, status: int, body: dict[str, Any]) -> None:
+        data = json.dumps(body, separators=(",", ":")).encode()
+        self.send_response(status); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(data))); self.send_header("Cache-Control", "no-store"); self.end_headers(); self.wfile.write(data)
+    def do_GET(self) -> None:
+        if self.path in {"/healthz", "/readyz"}: self.send_json(200, {"status": "ok"})
+        else: self.send_json(404, {"error": {"type": "not_found", "message": "Not found"}})
+    def do_POST(self) -> None:
+        if self.path != "/v1/chat/completions": self.send_json(404, {"error": {"type": "not_found", "message": "Not found"}}); return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 1 <= length <= MAX_BODY_BYTES: raise ValueError("invalid_body_size")
+            payload = json.loads(self.rfile.read(length))
+            messages = payload.get("messages") if isinstance(payload, dict) else None
+            if payload.get("model") != "tomato-troubleshooter" or payload.get("stream", False) is not False or not isinstance(messages, list) or not messages:
+                raise ValueError("invalid_chat_request")
+            last_user = next((m.get("content") for m in reversed(messages) if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)), None)
+            if not last_user: raise ValueError("user_message_required")
+            intent = diagnostic_intent(last_user)
+            if intent:
+                name, arguments = intent
+                result = mcp_call(name, arguments)
+                self.send_json(200, completion(format_diagnostic(name, result)))
+                return
+            # Avoid presenting model-generated guesses as live infrastructure observations.
+            if re.search(r"\b(cluster|node|pod|namespace|deployment|daemonset|statefulset|event|kubernetes|eks)\b", last_user, re.I):
+                self.send_json(200, completion("I can't safely answer that live-cluster question yet. Supported live diagnostics currently include cluster node counts and pod counts or pod listings for a named namespace."))
+                return
+            self.send_json(200, router_fallback(payload))
+        except (ValueError, json.JSONDecodeError):
+            self.send_json(400, {"error": {"type": "invalid_request_error", "message": "Invalid chat request"}})
+        except (HTTPError, URLError, TimeoutError, OSError, RuntimeError, KeyError):
+            self.send_json(502, {"error": {"type": "diagnostic_error", "message": "Live diagnostic service unavailable; no cluster state was inferred"}})
+    def log_message(self, *_: Any) -> None:
+        return
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
