@@ -51,7 +51,7 @@ jobs:
           aws-region: us-east-1
           role-session-name: tomato-app-build-${{ github.run_id }}
 
-      - name: Verify AWS identity and ECR repositories
+      - name: Verify AWS identity
         id: identity
         shell: bash
         run: |
@@ -93,7 +93,7 @@ jobs:
       - name: Report immutable image references
         shell: bash
         env:
-          REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+          REGISTRY: ${{ steps.identity.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           set -euo pipefail
