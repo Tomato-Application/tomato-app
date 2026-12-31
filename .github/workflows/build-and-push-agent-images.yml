@@ -8,7 +8,9 @@ on:
     paths:
       - "services/agent-router/**"
       - "services/agent-gateway/**"
-      - "services/agent-ui/**"\n      - "services/troubleshooting-agent/**"\n      - "services/diagnostic-mcp/**"
+      - "services/agent-ui/**"
+      - "services/troubleshooting-agent/**"
+      - "services/diagnostic-mcp/**"
       - ".github/workflows/build-and-push-agent-images.yml"
 
 permissions:
@@ -81,6 +83,28 @@ jobs:
           docker build --pull --tag "$image" services/agent-gateway
           docker push "$image"
 
+      - name: Build and push Troubleshooting Agent
+        shell: bash
+        env:
+          REGISTRY: ${{ steps.identity.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/tomato/troubleshooting-agent:$IMAGE_TAG"
+          docker build --pull --tag "$image" services/troubleshooting-agent
+          docker push "$image"
+
+      - name: Build and push Diagnostic MCP
+        shell: bash
+        env:
+          REGISTRY: ${{ steps.identity.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/tomato/diagnostic-mcp:$IMAGE_TAG"
+          docker build --pull --tag "$image" services/diagnostic-mcp
+          docker push "$image"
+
       - name: Build and push Agent UI
         shell: bash
         env:
@@ -92,13 +116,16 @@ jobs:
           docker build --pull --tag "$image" services/agent-ui
           docker push "$image"
 
-      - name: Report immutable image references
+      - name: Report image references
         shell: bash
         env:
           REGISTRY: ${{ steps.identity.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
+          SHA_TAG: ${{ github.sha }}
+          UNIQUE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          echo "Agent Router:  $REGISTRY/tomato/agent-router:$IMAGE_TAG"
-          echo "Agent Gateway: $REGISTRY/tomato/agent-gateway:$IMAGE_TAG"
-          echo "Agent UI:      $REGISTRY/tomato/agent-ui:$IMAGE_TAG"\n          echo "Troubleshooting Agent: $REGISTRY/tomato/troubleshooting-agent:$IMAGE_TAG"\n          echo "Diagnostic MCP:        $REGISTRY/tomato/diagnostic-mcp:$IMAGE_TAG"
+          echo "Agent Router:          $REGISTRY/tomato/agent-router:$UNIQUE_TAG"
+          echo "Agent Gateway:         $REGISTRY/tomato/agent-gateway:$SHA_TAG"
+          echo "Agent UI:              $REGISTRY/tomato/agent-ui:$SHA_TAG"
+          echo "Troubleshooting Agent: $REGISTRY/tomato/troubleshooting-agent:$UNIQUE_TAG"
+          echo "Diagnostic MCP:        $REGISTRY/tomato/diagnostic-mcp:$UNIQUE_TAG"
