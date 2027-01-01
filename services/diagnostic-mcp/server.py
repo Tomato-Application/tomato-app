@@ -24,6 +24,7 @@ TOOLS = [
     {"name": "get_cluster_node_summary", "description": "Return the current total and readiness counts for Kubernetes nodes.", "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
     {"name": "get_namespace_pod_summary", "description": "Return current pod counts by phase for one Kubernetes namespace.", "inputSchema": {"type": "object", "properties": {"namespace": {"type": "string", "minLength": 1, "maxLength": 63}}, "required": ["namespace"], "additionalProperties": False}},
     {"name": "list_namespace_pods", "description": "List pod names, phases and node placement in one Kubernetes namespace (maximum 100).", "inputSchema": {"type": "object", "properties": {"namespace": {"type": "string", "minLength": 1, "maxLength": 63}}, "required": ["namespace"], "additionalProperties": False}},
+    {"name": "get_pod_logs", "description": "Read recent logs for one pod, capped at 2000 lines and 64 KiB; optionally select a container.", "inputSchema": {"type": "object", "properties": {"namespace": {"type": "string", "minLength": 1, "maxLength": 63}, "pod": {"type": "string", "minLength": 1, "maxLength": 253}, "container": {"type": "string", "minLength": 1, "maxLength": 253}, "tail_lines": {"type": "integer", "minimum": 1, "maximum": 2000}}, "required": ["namespace", "pod"], "additionalProperties": False}},
 ]
 
 def api_get(path: str) -> dict[str, Any]:
@@ -50,6 +51,28 @@ def run_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     namespace = arguments.get("namespace")
     if not isinstance(namespace, str) or not namespace or len(namespace) > 63 or not all(c.isalnum() or c == "-" for c in namespace):
         raise ValueError("A valid Kubernetes namespace is required")
+    if name == "get_pod_logs":
+        pod = arguments.get("pod")
+        container = arguments.get("container")
+        tail_lines = arguments.get("tail_lines", 200)
+        if not isinstance(pod, str) or not pod or len(pod) > 253 or not all(c.isalnum() or c in "-." for c in pod):
+            raise ValueError("A valid pod name is required")
+        if container is not None and (not isinstance(container, str) or not container or len(container) > 253):
+            raise ValueError("A valid container name is required")
+        if not isinstance(tail_lines, int) or isinstance(tail_lines, bool) or not 1 <= tail_lines <= 2000:
+            raise ValueError("tail_lines must be between 1 and 2000")
+        path = f"/api/v1/namespaces/{quote(namespace, safe='')}/pods/{quote(pod, safe='')}/log?tailLines={tail_lines}"
+        if container:
+            path += f"&container={quote(container, safe='')}"
+        if not API_SERVER:
+            raise RuntimeError("Kubernetes API service environment is unavailable")
+        with open(TOKEN_PATH, encoding="utf-8") as token_file:
+            token = token_file.read().strip()
+        context = ssl.create_default_context(cafile=CA_PATH)
+        request = Request(f"https://{API_SERVER}:{API_PORT}{path}", headers={"Authorization": f"Bearer {token}", "Accept": "text/plain"})
+        with urlopen(request, context=context, timeout=8) as response:
+            raw = response.read(65537)
+        return {"namespace": namespace, "pod": pod, "tail_lines": tail_lines, "logs": raw[:65536].decode("utf-8", errors="replace"), "truncated": len(raw) > 65536}
     items = api_get(f"/api/v1/namespaces/{quote(namespace, safe='')}/pods").get("items", [])
     if name == "get_namespace_pod_summary":
         phases: dict[str, int] = {}

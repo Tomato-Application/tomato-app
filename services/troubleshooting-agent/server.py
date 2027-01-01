@@ -42,6 +42,31 @@ def diagnostic_intent(prompt: str) -> tuple[str, dict[str, Any]] | None:
     normalized = prompt.lower().strip()
     if re.search(r"\b(how many|count|number of)\b.*\bnodes?\b|\bnodes?\s+(in|across)\s+(the\s+)?cluster\b", normalized):
         return "get_cluster_node_summary", {}
+
+    # Match common natural-language forms while extracting arbitrary pod and namespace names.
+    # Examples:
+    #   logs for pod <pod> in namespace <namespace>
+    #   logs of this pod <pod> under <namespace> namespace
+    #   pod <pod> logs in <namespace> namespace
+    pod_name = r"(?P<pod>[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)"
+    namespace_name = r"(?P<namespace>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)"
+    log_patterns = (
+        rf"\blogs?\b.*?\bpod\s+{pod_name}\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?namespace\s+{namespace_name}\b",
+        rf"\blogs?\b.*?\bpod\s+{pod_name}\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?{namespace_name}\s+namespace\b",
+        rf"\bpod\s+{pod_name}\b.*?\blogs?\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?namespace\s+{namespace_name}\b",
+        rf"\bpod\s+{pod_name}\b.*?\blogs?\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?{namespace_name}\s+namespace\b",
+        rf"\blogs?\s+(?:for|of)\s+{pod_name}\s+(?:in|within|under|from)\s+(?:the\s+)?namespace\s+{namespace_name}\b",
+        rf"\blogs?\s+(?:for|of)\s+{pod_name}\s+(?:in|within|under|from)\s+(?:the\s+)?{namespace_name}\s+namespace\b",
+    )
+    for pattern in log_patterns:
+        match = re.search(pattern, normalized)
+        if match:
+            return "get_pod_logs", {
+                "namespace": match.group("namespace"),
+                "pod": match.group("pod"),
+                "tail_lines": 200,
+            }
+
     namespace = re.search(r"\bpods?\b.*\b(?:in|within|under)\s+(?:the\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b", normalized)
     if not namespace:
         namespace = re.search(r"\b(?:in|within)\s+(?:the\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b.*\bpods?\b", normalized)
@@ -54,6 +79,10 @@ def diagnostic_intent(prompt: str) -> tuple[str, dict[str, Any]] | None:
 def format_diagnostic(name: str, result: dict[str, Any]) -> str:
     if name == "get_cluster_node_summary":
         return f"Live cluster node status: {result['total_nodes']} total, {result['ready_nodes']} Ready, {result['not_ready_nodes']} not Ready."
+    if name == "get_pod_logs":
+        lines = result.get("logs", "").rstrip()
+        suffix = " (truncated at 64 KiB)" if result.get("truncated") else ""
+        return f"Logs for pod '{result['pod']}' in namespace '{result['namespace']}' (last {result['tail_lines']} lines){suffix}:\n{lines or '<no log output>'}"
     if name == "get_namespace_pod_summary":
         phases = result.get("by_phase", {})
         breakdown = ", ".join(f"{key}: {value}" for key, value in sorted(phases.items())) or "no pods"

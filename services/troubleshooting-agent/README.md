@@ -7,6 +7,7 @@ Authenticated orchestration tier between Agent Gateway, Diagnostic MCP and Agent
 - Cluster node total and Ready/not-Ready counts.
 - Namespace pod totals and phase breakdown.
 - Namespace pod listing (maximum 100 entries).
+- Recent pod logs (up to 2,000 lines and 64 KiB; optional container selection).
 
 Unsupported cluster-specific questions fail closed with an explanation instead of falling through to model-generated guesses.
 
