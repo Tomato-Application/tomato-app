@@ -10,9 +10,12 @@ class DiagnosticIntentTests(unittest.TestCase):
     def test_pod_logs_are_generic_across_pods_namespaces_and_phrasings(self):
         cases = [
             ("fetch the logs of this pod jaeger-7d65d6fcc8-jrxgv under tracing namespace", "jaeger-7d65d6fcc8-jrxgv", "tracing"),
+            ("fetch the logs of this pod node-agent-fkfcw under velero namespace", "node-agent-fkfcw", "velero"),
             ("get logs for pod api-7c9d8f in namespace payments", "api-7c9d8f", "payments"),
             ("show me pod worker-0 logs in batch-jobs namespace", "worker-0", "batch-jobs"),
             ("fetch logs of redis-master-1 in cache namespace", "redis-master-1", "cache"),
+            ("show me logs from the pod nginx-0 in the web namespace", "nginx-0", "web"),
+            ("retrieve logs for this pod api-7c9d8f under payments namespace", "api-7c9d8f", "payments"),
         ]
         for prompt, pod, namespace in cases:
             with self.subTest(prompt=prompt):
