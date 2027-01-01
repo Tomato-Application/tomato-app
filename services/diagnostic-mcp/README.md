@@ -13,4 +13,4 @@ Only Kubernetes GET requests are issued. The server uses the projected service-a
 
 ## Validation
 
-Run `python -m unittest discover -s tests -v`. The server exposes `/healthz` and `/readyz`; MCP clients use `/mcp`.
+Run `python -m unittest discover -s tests -v`. The server exposes `/healthz` and `/readyz`; MCP clients use `/mcp`. Diagnostic requests propagate an `X-Request-ID`; Kubernetes API failures log that ID, the exception class and HTTP status (when available), without logging credentials or returned log content.
