@@ -43,10 +43,10 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${{ vars.AWS_ROLE_ARN_APP_BUILD_ECR }}"
-          ACCOUNT_ID="$(docker run --rm \
-            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
-            -e AWS_REGION -e AWS_DEFAULT_REGION \
-            public.ecr.aws/aws-cli/aws-cli:2.44.9 \
+          ACCOUNT_ID="$(docker run --rm \\
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \\
+            -e AWS_REGION -e AWS_DEFAULT_REGION \\
+            public.ecr.aws/aws-cli/aws-cli:2.44.9 \\
             sts get-caller-identity --query Account --output text)"
           echo "registry=$ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com" >> "$GITHUB_OUTPUT"
 
@@ -54,10 +54,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm \
-            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
-            -e AWS_REGION -e AWS_DEFAULT_REGION \
-            public.ecr.aws/aws-cli/aws-cli:2.44.9 \
+          docker run --rm \\
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \\
+            -e AWS_REGION -e AWS_DEFAULT_REGION \\
+            public.ecr.aws/aws-cli/aws-cli:2.44.9 \\
             ecr get-login-password --region us-east-1 |
               docker login --username AWS --password-stdin "${{ steps.identity.outputs.registry }}"
 
@@ -76,7 +76,7 @@ jobs:
         shell: bash
         env:
           REGISTRY: ${{ steps.identity.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           image="$REGISTRY/tomato/agent-gateway:$IMAGE_TAG"
@@ -109,7 +109,7 @@ jobs:
         shell: bash
         env:
           REGISTRY: ${{ steps.identity.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           image="$REGISTRY/tomato/agent-ui:$IMAGE_TAG"
@@ -120,12 +120,11 @@ jobs:
         shell: bash
         env:
           REGISTRY: ${{ steps.identity.outputs.registry }}
-          SHA_TAG: ${{ github.sha }}
           UNIQUE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
           echo "Agent Router:          $REGISTRY/tomato/agent-router:$UNIQUE_TAG"
-          echo "Agent Gateway:         $REGISTRY/tomato/agent-gateway:$SHA_TAG"
-          echo "Agent UI:              $REGISTRY/tomato/agent-ui:$SHA_TAG"
+          echo "Agent Gateway:         $REGISTRY/tomato/agent-gateway:$UNIQUE_TAG"
+          echo "Agent UI:              $REGISTRY/tomato/agent-ui:$UNIQUE_TAG"
           echo "Troubleshooting Agent: $REGISTRY/tomato/troubleshooting-agent:$UNIQUE_TAG"
           echo "Diagnostic MCP:        $REGISTRY/tomato/diagnostic-mcp:$UNIQUE_TAG"
