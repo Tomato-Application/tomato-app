@@ -22,9 +22,9 @@ SYSTEM_PROMPT = (
     "cluster data and no diagnostic result is provided, say that the requested diagnostic is not supported yet."
 )
 
-def mcp_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+def mcp_call(name: str, arguments: dict[str, Any], request_id: str) -> dict[str, Any]:
     def post(message: dict[str, Any]) -> dict[str, Any]:
-        request = Request(DIAGNOSTIC_MCP_URL, data=json.dumps(message).encode(), headers={"Content-Type": "application/json", "Accept": "application/json"}, method="POST")
+        request = Request(DIAGNOSTIC_MCP_URL, data=json.dumps(message).encode(), headers={"Content-Type": "application/json", "Accept": "application/json", "X-Request-ID": request_id}, method="POST")
         with urlopen(request, timeout=12) as response:
             raw = response.read(256 * 1024)
         if not raw:
@@ -134,7 +134,7 @@ class Handler(BaseHTTPRequestHandler):
             if intent:
                 name, arguments = intent
                 stage = "diagnostic_mcp"
-                result = mcp_call(name, arguments)
+                result = mcp_call(name, arguments, request_id)
                 self.send_json(200, completion(format_diagnostic(name, result)))
                 return
             # Avoid presenting model-generated guesses as live infrastructure observations.
