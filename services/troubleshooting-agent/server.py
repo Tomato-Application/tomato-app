@@ -42,6 +42,11 @@ def diagnostic_intent(prompt: str) -> tuple[str, dict[str, Any]] | None:
     normalized = prompt.lower().strip()
     if re.search(r"\b(how many|count|number of)\b.*\bnodes?\b|\bnodes?\s+(in|across)\s+(the\s+)?cluster\b", normalized):
         return "get_cluster_node_summary", {}
+    log_request = re.search(r"\blogs?\s+(?:of|for)\s+(?:this\s+)?pod\s+([a-z0-9](?:[a-z0-9-]{0,251}[a-z0-9])?)\b", normalized)
+    if log_request:
+        log_namespace = re.search(r"\b(?:in|within|under)\s+(?:the\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b", normalized)
+        if log_namespace:
+            return "get_pod_logs", {"namespace": log_namespace.group(1), "pod": log_request.group(1), "tail_lines": 200}
     namespace = re.search(r"\bpods?\b.*\b(?:in|within|under)\s+(?:the\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b", normalized)
     if not namespace:
         namespace = re.search(r"\b(?:in|within)\s+(?:the\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b.*\bpods?\b", normalized)
@@ -54,6 +59,10 @@ def diagnostic_intent(prompt: str) -> tuple[str, dict[str, Any]] | None:
 def format_diagnostic(name: str, result: dict[str, Any]) -> str:
     if name == "get_cluster_node_summary":
         return f"Live cluster node status: {result['total_nodes']} total, {result['ready_nodes']} Ready, {result['not_ready_nodes']} not Ready."
+    if name == "get_pod_logs":
+        lines = result.get("logs", "").rstrip()
+        suffix = " (truncated at 64 KiB)" if result.get("truncated") else ""
+        return f"Logs for pod '{result['pod']}' in namespace '{result['namespace']}' (last {result['tail_lines']} lines){suffix}:\n{lines or '<no log output>'}"
     if name == "get_namespace_pod_summary":
         phases = result.get("by_phase", {})
         breakdown = ", ".join(f"{key}: {value}" for key, value in sorted(phases.items())) or "no pods"
