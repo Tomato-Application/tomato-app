@@ -61,6 +61,16 @@ jobs:
             ecr get-login-password --region us-east-1 |
               docker login --username AWS --password-stdin "${{ steps.identity.outputs.registry }}"
 
+      - name: Run troubleshooting-agent unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            -w /workspace \
+            python:3.14.10-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 \
+            python -m unittest discover -s services/troubleshooting-agent/tests -v
+
       - name: Build and push Agent Router
         shell: bash
         env:
