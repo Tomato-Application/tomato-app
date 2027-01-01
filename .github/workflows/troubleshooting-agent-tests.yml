@@ -1,0 +1,35 @@
+name: Troubleshooting Agent tests
+
+on:
+  pull_request:
+    paths:
+      - "services/troubleshooting-agent/**"
+      - ".github/workflows/troubleshooting-agent-tests.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "services/troubleshooting-agent/**"
+      - ".github/workflows/troubleshooting-agent-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Troubleshooting Agent unit tests
+    runs-on: tomato-dev-app-build
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Run unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            -w /workspace \
+            python:3.14.10-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 \
+            python -m unittest discover -s services/troubleshooting-agent/tests -v
