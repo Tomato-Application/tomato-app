@@ -25,7 +25,6 @@ const Checkout = () => {
 
   const [loadingAddress, setLoadingAddress] = useState(true);
 
-  const [loadingRazorpay, setLoadingRazorpay] = useState(false);
   const [loadingStripe, setLoadingStripe] = useState(false);
   const [creatingOrder, setCreatingOrder] = useState(false);
 
@@ -75,7 +74,7 @@ const Checkout = () => {
 
   const grandTotal = subTotal + deliveryFee + platformFee;
 
-  const createOrder = async (paymentMethod: "razorpay" | "stripe") => {
+  const createOrder = async () => {
     if (!selectedAddressId) return null;
 
     setCreatingOrder(true);
@@ -101,65 +100,12 @@ const Checkout = () => {
     }
   };
 
-  const payWithRazorpay = async () => {
-    try {
-      setLoadingRazorpay(true);
-
-      const order = await createOrder("razorpay");
-      if (!order) return;
-
-      const { orderId, amount } = order;
-
-      const { data } = await axios.post(`${utilsService}/api/payment/create`, {
-        orderId,
-      });
-
-      const { razorpayOrderId, key } = data;
-
-      const options = {
-        key,
-        amount: amount * 100,
-        currency: "INR",
-        name: "Tomato", //your business name
-        description: "Food Order Payment",
-        order_id: razorpayOrderId,
-
-        handler: async (response: any) => {
-          try {
-            await axios.post(`${utilsService}/api/payment/verify`, {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              orderId,
-            });
-
-            toast.success("Payment successfull 🎉");
-            navigate("/paymentsuccess/" + response.razorpay_payment_id);
-          } catch (error) {
-            toast.error("Payment verification failed");
-          }
-        },
-        theme: {
-          color: "#E23744",
-        },
-      };
-
-      const razorpay = new (window as any).Razorpay(options);
-      razorpay.open();
-    } catch (error) {
-      console.log(error);
-      toast.error("Payment Failed please refresh page");
-    } finally {
-      setLoadingRazorpay(false);
-    }
-  };
-
   const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
 
   const payWithStripe = async () => {
     try {
       setLoadingStripe(true);
-      const order = await createOrder("stripe");
+      const order = await createOrder();
       if (!order) return;
 
       const { orderId } = order;
@@ -280,24 +226,11 @@ const Checkout = () => {
         <h3 className="font-semibold">Payment Method</h3>
 
         <button
-          disabled={!selectedAddressId || loadingRazorpay || creatingOrder}
-          onClick={payWithRazorpay}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#2D7FF9] py-3 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
-        >
-          {loadingRazorpay ? (
-            <BiLoader size={18} className="animate-spin" />
-          ) : (
-            <BiCreditCard size={18} />
-          )}
-          Pay With Razorpay
-        </button>
-
-        <button
           disabled={!selectedAddressId || loadingStripe || creatingOrder}
           onClick={payWithStripe}
           className="flex w-full items-center justify-center gap-2 rounded-lg bg-black py-3 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50"
         >
-          {loadingRazorpay ? (
+          {loadingStripe ? (
             <BiLoader size={18} className="animate-spin" />
           ) : (
             <BiCreditCard size={18} />
