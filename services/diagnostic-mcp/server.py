@@ -51,7 +51,6 @@ def run_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     namespace = arguments.get("namespace")
     if not isinstance(namespace, str) or not namespace or len(namespace) > 63 or not all(c.isalnum() or c == "-" for c in namespace):
         raise ValueError("A valid Kubernetes namespace is required")
-    items = api_get(f"/api/v1/namespaces/{quote(namespace, safe='')}/pods").get("items", [])
     if name == "get_pod_logs":
         pod = arguments.get("pod")
         container = arguments.get("container")
@@ -74,6 +73,7 @@ def run_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         with urlopen(request, context=context, timeout=8) as response:
             raw = response.read(65537)
         return {"namespace": namespace, "pod": pod, "tail_lines": tail_lines, "logs": raw[:65536].decode("utf-8", errors="replace"), "truncated": len(raw) > 65536}
+    items = api_get(f"/api/v1/namespaces/{quote(namespace, safe='')}/pods").get("items", [])
     if name == "get_namespace_pod_summary":
         phases: dict[str, int] = {}
         for pod in items:
