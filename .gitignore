@@ -1,0 +1,17 @@
+# Environment files: keep only committed templates
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Node.js dependencies and build output
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+
+# Local tooling and OS files
+.DS_Store
+*.log
