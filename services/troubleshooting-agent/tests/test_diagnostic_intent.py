@@ -7,11 +7,19 @@ from server import diagnostic_intent
 
 
 class DiagnosticIntentTests(unittest.TestCase):
-    def test_exact_pod_logs_request_routes_to_logs_tool(self):
-        self.assertEqual(
-            diagnostic_intent("fetch the logs of this pod jaeger-7d65d6fcc8-jrxgv under tracing namespace"),
-            ("get_pod_logs", {"namespace": "tracing", "pod": "jaeger-7d65d6fcc8-jrxgv", "tail_lines": 200}),
-        )
+    def test_pod_logs_are_generic_across_pods_namespaces_and_phrasings(self):
+        cases = [
+            ("fetch the logs of this pod jaeger-7d65d6fcc8-jrxgv under tracing namespace", "jaeger-7d65d6fcc8-jrxgv", "tracing"),
+            ("get logs for pod api-7c9d8f in namespace payments", "api-7c9d8f", "payments"),
+            ("show me pod worker-0 logs in batch-jobs namespace", "worker-0", "batch-jobs"),
+            ("fetch logs of redis-master-1 in cache namespace", "redis-master-1", "cache"),
+        ]
+        for prompt, pod, namespace in cases:
+            with self.subTest(prompt=prompt):
+                self.assertEqual(
+                    diagnostic_intent(prompt),
+                    ("get_pod_logs", {"namespace": namespace, "pod": pod, "tail_lines": 200}),
+                )
 
     def test_namespace_pod_count_still_routes_to_summary(self):
         self.assertEqual(
