@@ -439,15 +439,16 @@ export const getCurrentOrderForRider = TryCatch(async (req, res) => {
   }
 
   const { riderId } = req.query;
+  const riderIdValue = typeof riderId === "string" ? riderId.trim() : "";
 
-  if (!riderId) {
+  if (!riderIdValue) {
     return res.status(400).json({
-      message: "Rider id is required",
+      message: "A single rider id is required",
     });
   }
 
   const order = await Order.findOne({
-    riderId,
+    riderId: riderIdValue,
     status: { $ne: "delivered" },
   }).populate("restaurantId");
 
