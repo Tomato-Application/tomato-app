@@ -48,10 +48,15 @@ def diagnostic_intent(prompt: str) -> tuple[str, dict[str, Any]] | None:
     #   logs for pod <pod> in namespace <namespace>
     #   logs of this pod <pod> under <namespace> namespace
     #   pod <pod> logs in <namespace> namespace
+    pod_name = r"(?P<pod>[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)"
+    namespace_name = r"(?P<namespace>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)"
     log_patterns = (
-        r"\blogs?\b.*?\bpod\s+(?P<pod>[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?(?:namespace\s+)?(?P<namespace>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b",
-        r"\bpod\s+(?P<pod>[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\b.*?\blogs?\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?(?P<namespace>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b",
-        r"\blogs?\s+(?:for|of)\s+(?P<pod>[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\s+(?:in|within|under|from)\s+(?:the\s+)?(?P<namespace>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b",
+        rf"\blogs?\b.*?\bpod\s+{pod_name}\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?namespace\s+{namespace_name}\b",
+        rf"\blogs?\b.*?\bpod\s+{pod_name}\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?{namespace_name}\s+namespace\b",
+        rf"\bpod\s+{pod_name}\b.*?\blogs?\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?namespace\s+{namespace_name}\b",
+        rf"\bpod\s+{pod_name}\b.*?\blogs?\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?{namespace_name}\s+namespace\b",
+        rf"\blogs?\s+(?:for|of)\s+{pod_name}\s+(?:in|within|under|from)\s+(?:the\s+)?namespace\s+{namespace_name}\b",
+        rf"\blogs?\s+(?:for|of)\s+{pod_name}\s+(?:in|within|under|from)\s+(?:the\s+)?{namespace_name}\s+namespace\b",
     )
     for pattern in log_patterns:
         match = re.search(pattern, normalized)
