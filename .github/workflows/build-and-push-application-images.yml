@@ -1,0 +1,112 @@
+name: Build and push application service images to ECR
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "services/auth/**"
+      - "services/admin/**"
+      - "services/restaurant/**"
+      - "services/rider/**"
+      - "services/realtime/**"
+      - "services/utils/**"
+      - ".github/workflows/build-and-push-application-images.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: tomato-dev-application-images
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    name: Build and push application service images
+    runs-on: tomato-dev-app-build
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Configure AWS credentials with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN_APP_BUILD_ECR }}
+          aws-region: us-east-1
+          role-session-name: tomato-app-build-${{ github.run_id }}
+
+      - name: Verify AWS identity and set registry
+        id: identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${{ vars.AWS_ROLE_ARN_APP_BUILD_ECR }}"
+          account_id="$(docker run --rm \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+            -e AWS_REGION -e AWS_DEFAULT_REGION \
+            public.ecr.aws/aws-cli/aws-cli:2.44.9 \
+            sts get-caller-identity --query Account --output text)"
+          echo "registry=$account_id.dkr.ecr.us-east-1.amazonaws.com" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Amazon ECR
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+            -e AWS_REGION -e AWS_DEFAULT_REGION \
+            public.ecr.aws/aws-cli/aws-cli:2.44.9 \
+            ecr get-login-password --region us-east-1 |
+              docker login --username AWS --password-stdin "${{ steps.identity.outputs.registry }}"
+
+      - name: Build, push, and resolve immutable image digests
+        shell: bash
+        env:
+          REGISTRY: ${{ steps.identity.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+
+          # The frontend is intentionally excluded until its production Dockerfile
+          # and serving configuration are added in a separate change.
+          services=(
+            "auth:authservice"
+            "admin:adminservice"
+            "restaurant:restaurantservice"
+            "rider:riderservice"
+            "realtime:trackingservice"
+            "utils:paymentservice"
+          )
+
+          for entry in "${services[@]}"; do
+            context="${entry%%:*}"
+            repository="${entry##*:}"
+            image="$REGISTRY/tomato/$repository:$IMAGE_TAG"
+
+            echo "::group::Build and push $repository"
+            docker build --pull --tag "$image" "services/$context"
+            docker push "$image"
+
+            digest="$(docker run --rm \
+              -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+              -e AWS_REGION -e AWS_DEFAULT_REGION \
+              public.ecr.aws/aws-cli/aws-cli:2.44.9 \
+              ecr describe-images \
+                --region us-east-1 \
+                --repository-name "tomato/$repository" \
+                --image-ids "imageTag=$IMAGE_TAG" \
+                --query 'imageDetails[0].imageDigest' \
+                --output text)"
+
+            if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+              echo "Invalid or missing digest for $repository: $digest" >&2
+              exit 1
+            fi
+
+            echo "$repository=$REGISTRY/tomato/$repository@$digest" >> "$GITHUB_STEP_SUMMARY"
+            echo "Immutable image: $REGISTRY/tomato/$repository@$digest"
+            echo "::endgroup::"
+          done
