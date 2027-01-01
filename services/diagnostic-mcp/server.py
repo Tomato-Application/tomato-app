@@ -132,7 +132,13 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, json.JSONDecodeError) as error:
             self.send_json(400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": str(error)}})
         except (HTTPError, URLError, OSError, RuntimeError) as error:
-            logger.warning(json.dumps({"event": "diagnostic_call_failed", "error_type": type(error).__name__}))
+            request_id = self.headers.get("X-Request-ID") or "unavailable"
+            logger.warning(json.dumps({
+                "event": "kubernetes_diagnostic_failed",
+                "request_id": request_id,
+                "error_type": type(error).__name__,
+                "http_status": error.code if isinstance(error, HTTPError) else None,
+            }))
             self.send_json(503, {"jsonrpc": "2.0", "id": None, "error": {"code": -32000, "message": "Kubernetes diagnostic query failed"}})
     def log_message(self, *_: Any) -> None:
         return
