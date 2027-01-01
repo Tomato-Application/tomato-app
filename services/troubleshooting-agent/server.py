@@ -42,11 +42,26 @@ def diagnostic_intent(prompt: str) -> tuple[str, dict[str, Any]] | None:
     normalized = prompt.lower().strip()
     if re.search(r"\b(how many|count|number of)\b.*\bnodes?\b|\bnodes?\s+(in|across)\s+(the\s+)?cluster\b", normalized):
         return "get_cluster_node_summary", {}
-    log_request = re.search(r"\blogs?\s+(?:of|for)\s+(?:this\s+)?pod\s+([a-z0-9](?:[a-z0-9-]{0,251}[a-z0-9])?)\b", normalized)
-    if log_request:
-        log_namespace = re.search(r"\b(?:in|within|under)\s+(?:the\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b", normalized)
-        if log_namespace:
-            return "get_pod_logs", {"namespace": log_namespace.group(1), "pod": log_request.group(1), "tail_lines": 200}
+
+    # Match common natural-language forms while extracting arbitrary pod and namespace names.
+    # Examples:
+    #   logs for pod <pod> in namespace <namespace>
+    #   logs of this pod <pod> under <namespace> namespace
+    #   pod <pod> logs in <namespace> namespace
+    log_patterns = (
+        r"\blogs?\b.*?\bpod\s+(?P<pod>[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?(?:namespace\s+)?(?P<namespace>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b",
+        r"\bpod\s+(?P<pod>[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\b.*?\blogs?\b.*?\b(?:in|within|under|from)\s+(?:the\s+)?(?P<namespace>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b",
+        r"\blogs?\s+(?:for|of)\s+(?P<pod>[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)\s+(?:in|within|under|from)\s+(?:the\s+)?(?P<namespace>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b",
+    )
+    for pattern in log_patterns:
+        match = re.search(pattern, normalized)
+        if match:
+            return "get_pod_logs", {
+                "namespace": match.group("namespace"),
+                "pod": match.group("pod"),
+                "tail_lines": 200,
+            }
+
     namespace = re.search(r"\bpods?\b.*\b(?:in|within|under)\s+(?:the\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b", normalized)
     if not namespace:
         namespace = re.search(r"\b(?:in|within)\s+(?:the\s+)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\s+namespace\b.*\bpods?\b", normalized)
