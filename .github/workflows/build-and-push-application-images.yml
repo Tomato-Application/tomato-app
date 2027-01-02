@@ -136,10 +136,23 @@ jobs:
             ecr get-login-password --region us-east-1 |
               docker login --username AWS --password-stdin "${{ steps.identity.outputs.registry }}"
 
+      - name: Validate frontend build configuration
+        if: contains(steps.changes.outputs.services, 'frontend')
+        shell: bash
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$VITE_GOOGLE_CLIENT_ID" ]]; then
+            echo "Repository Actions variable VITE_GOOGLE_CLIENT_ID is required to build the frontend." >&2
+            exit 1
+          fi
+
       - name: Build, push, and resolve selected image digests
         if: steps.changes.outputs.services != ''
         shell: bash
         env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           REGISTRY: ${{ steps.identity.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           SELECTED_SERVICES: ${{ steps.changes.outputs.services }}
@@ -161,7 +174,11 @@ jobs:
 
             image="$REGISTRY/tomato/$repository:$IMAGE_TAG"
             echo "::group::Build and push $repository"
-            docker build --pull --tag "$image" "$build_context"
+            if [[ "$repository" == "frontend" ]]; then
+              docker build --pull --build-arg "VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID" --tag "$image" "$build_context"
+            else
+              docker build --pull --tag "$image" "$build_context"
+            fi
             docker push "$image"
 
             digest="$(docker run --rm \
