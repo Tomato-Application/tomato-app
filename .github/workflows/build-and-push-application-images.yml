@@ -45,10 +45,10 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${{ vars.AWS_ROLE_ARN_APP_BUILD_ECR }}"
-          account_id="$(docker run --rm \\
-            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \\
-            -e AWS_REGION -e AWS_DEFAULT_REGION \\
-            public.ecr.aws/aws-cli/aws-cli:2.44.9 \\
+          account_id="$(docker run --rm \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+            -e AWS_REGION -e AWS_DEFAULT_REGION \
+            public.ecr.aws/aws-cli/aws-cli:2.44.9 \
             sts get-caller-identity --query Account --output text)"
           echo "registry=$account_id.dkr.ecr.us-east-1.amazonaws.com" >> "$GITHUB_OUTPUT"
 
@@ -56,10 +56,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker run --rm \\
-            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \\
-            -e AWS_REGION -e AWS_DEFAULT_REGION \\
-            public.ecr.aws/aws-cli/aws-cli:2.44.9 \\
+          docker run --rm \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+            -e AWS_REGION -e AWS_DEFAULT_REGION \
+            public.ecr.aws/aws-cli/aws-cli:2.44.9 \
             ecr get-login-password --region us-east-1 |
               docker login --username AWS --password-stdin "${{ steps.identity.outputs.registry }}"
 
@@ -95,15 +95,15 @@ jobs:
             docker build --pull --tag "$image" "$build_context"
             docker push "$image"
 
-            digest="$(docker run --rm \\
-              -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \\
-              -e AWS_REGION -e AWS_DEFAULT_REGION \\
-              public.ecr.aws/aws-cli/aws-cli:2.44.9 \\
-              ecr describe-images \\
-                --region us-east-1 \\
-                --repository-name "tomato/$repository" \\
-                --image-ids "imageTag=$IMAGE_TAG" \\
-                --query 'imageDetails[0].imageDigest' \\
+            digest="$(docker run --rm \
+              -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+              -e AWS_REGION -e AWS_DEFAULT_REGION \
+              public.ecr.aws/aws-cli/aws-cli:2.44.9 \
+              ecr describe-images \
+                --region us-east-1 \
+                --repository-name "tomato/$repository" \
+                --image-ids "imageTag=$IMAGE_TAG" \
+                --query 'imageDetails[0].imageDigest' \
                 --output text)"
 
             if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
