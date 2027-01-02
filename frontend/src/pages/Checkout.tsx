@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useAppData } from "../context/AppContext";
 import axios from "axios";
 import { restaurantService, utilsService } from "../main";
-import { useNavigate } from "react-router-dom";
 import type { ICart, IMenuItem, IRestaurant } from "../types";
 import toast from "react-hot-toast";
 import { BiCreditCard, BiLoader } from "react-icons/bi";
@@ -56,7 +55,6 @@ const Checkout = () => {
     fetchAddresses();
   }, [cart]);
 
-  const navigate = useNavigate();
 
   if (!cart || cart.length === 0) {
     return (
@@ -82,7 +80,7 @@ const Checkout = () => {
       const { data } = await axios.post(
         `${restaurantService}/api/order/new`,
         {
-          paymentMethod,
+          paymentMethod: "stripe",
           addressId: selectedAddressId,
         },
         {
