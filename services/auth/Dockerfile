@@ -26,7 +26,7 @@ RUN apk add --no-cache curl \
     && curl --fail --silent --show-error --location \
       https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
       --output /app/global-bundle.pem \
-    && grep -q "-----BEGIN CERTIFICATE-----" /app/global-bundle.pem \
+    && grep -q -- "-----BEGIN CERTIFICATE-----" /app/global-bundle.pem \
     && apk del curl
 
 COPY --from=builder /app/dist ./dist
