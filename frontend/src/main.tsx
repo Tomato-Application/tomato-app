@@ -7,12 +7,12 @@ import { AppProvider } from "./context/AppContext.tsx";
 import "leaflet/dist/leaflet.css";
 import { SocketProvider } from "./context/SocketContext.tsx";
 
-export const authService = import.meta.env.VITE_AUTH_API_URL || "";
-export const restaurantService = "http://localhost:5001";
-export const utilsService = "http://localhost:5002";
-export const realtimeService = "http://localhost:5004";
-export const riderService = "http://localhost:5005";
-export const adminService = "http://localhost:5006";
+export const authService = "";
+export const restaurantService = "";
+export const utilsService = "";
+export const realtimeService = "";
+export const riderService = "";
+export const adminService = "";
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 

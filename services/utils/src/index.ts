@@ -11,8 +11,8 @@ dotenv.config();
 connectRabbitMQ();
 
 const app = express();
-
 app.use(cors());
+app.get("/healthz", (_req, res) => res.status(200).json({ status: "ok" }));
 
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
@@ -33,7 +33,6 @@ app.use("/api", uploadRoutes);
 app.use("/api/payment", paymentRoutes);
 
 const PORT = process.env.PORT || 5002;
-
 app.listen(PORT, () => {
   console.log(`Utils service is running on port ${PORT}`);
 });

@@ -14,10 +14,11 @@ startOrderReadyConsumer();
 const app = express();
 app.use(express.json());
 app.use(cors());
+app.get("/healthz", (_req, res) => res.status(200).json({ status: "ok" }));
 
 app.use("/api/rider", riderRoutes);
 
-app.listen(process.env.PORT, () => {
-  console.log(`Rider service is running on port ${process.env.PORT}`);
+app.listen(process.env.PORT || 5005, () => {
+  console.log(`Rider service is running on port ${process.env.PORT || 5005}`);
   connectDB();
 });

@@ -6,10 +6,13 @@ let db: Db;
 export const connectDb = async (): Promise<Db> => {
   if (db) return db;
 
-  client = new MongoClient(process.env.MONGO_URI!);
+  client = new MongoClient(process.env.MONGO_URI!, {
+    tls: true,
+    tlsCAFile: "/app/global-bundle.pem",
+  });
   await client.connect();
 
-  db = client.db(process.env.DB_NAME);
+  db = client.db(process.env.DB_NAME || "Zomato_Clone");
 
   console.log("Admin service connected to mongodb");
 

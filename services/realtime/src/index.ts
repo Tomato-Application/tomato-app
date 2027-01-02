@@ -8,16 +8,14 @@ import internalRoute from "./routes/internal.js";
 dotenv.config();
 
 const app = express();
-
 app.use(cors());
 app.use(express.json());
-
+app.get("/healthz", (_req, res) => res.status(200).json({ status: "ok" }));
 app.use("/api/v1/internal", internalRoute);
 
 const server = http.createServer(app);
-
 initSocket(server);
 
-server.listen(process.env.PORT, () => {
-  console.log(`Realtime service is running port ${process.env.PORT}`);
+server.listen(process.env.PORT || 5004, () => {
+  console.log(`Realtime service is running on port ${process.env.PORT || 5004}`);
 });
